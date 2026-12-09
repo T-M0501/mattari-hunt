@@ -5,7 +5,7 @@ const {STATS, MODELS, ENEMY_TYPES, MATCH, ENGINEER_BONUS, SQUAD_MAX, PLANETS, IT
 const SAVE_KEY = 'mattari-colony-save-v1';
 const VERSION = 1;
 const TRADE_EVERY = 10 * 60e3;
-const BG_PLANETS = [0, 1, 2, 3, 5];   // 地表の背景画像がある惑星（assets/bg/p{番号}.jpg）
+const BG_PLANETS = [0, 1, 2, 3, 4, 5];   // 地表の背景画像がある惑星（assets/bg/p{番号}.jpg）
 const ii = (id, size) => ICONS.item(id, size), ui = (n, size, cls) => ICONS.ui(n, size, cls);
 
 // ================= 状態・セーブ =================
