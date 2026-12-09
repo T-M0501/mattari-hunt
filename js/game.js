@@ -5,6 +5,7 @@ const {STATS, MODELS, ENEMY_TYPES, MATCH, ENGINEER_BONUS, SQUAD_MAX, PLANETS, IT
 const SAVE_KEY = 'mattari-colony-save-v1';
 const VERSION = 1;
 const TRADE_EVERY = 10 * 60e3;
+const BG_PLANETS = [0];   // 地表の背景画像がある惑星（assets/bg/p{番号}.jpg）
 const ii = (id, size) => ICONS.item(id, size), ui = (n, size, cls) => ICONS.ui(n, size, cls);
 
 // ================= 状態・セーブ =================
@@ -526,7 +527,7 @@ function showResultModal(r) {
   if ((r.bossFirst || r.unlock !== undefined) && navigator.vibrate) navigator.vibrate([60, 40, 120]);
   Sound.sfx(r.ok ? 'ok' : 'fail'); if (r.rare || r.great || r.bossFirst) setTimeout(() => Sound.sfx('rare'), 700);
   openModal(`<div class="reveal"><div class="qc ${r.ok ? (r.great ? 'great' : '') : 'ng'}">${r.ok ? (r.great ? '大成功！' : '任務成功') : '任務失敗'}</div>
-    <div class="imgs big">${site.enemy ? `<span class="vs">${enemyImg(site.enemy, 90, r.ok ? 'down' : '')}</span>` : ''}${r.models.map(m => unitImg(m, 110, 'bob')).join('')}</div>
+    <div class="stage" ${BG_PLANETS.includes(site.planet) ? `style="background-image:url(assets/bg/p${site.planet}.jpg)"` : ''}><div class="imgs big">${site.enemy ? `<span class="vs">${enemyImg(site.enemy, 90, r.ok ? 'down' : '')}</span>` : ''}${r.models.map(m => unitImg(m, 110, 'bob')).join('')}</div></div>
     <h3>${r.names}</h3><div class="sub">${PLANETS[site.planet].name}／${site.name}　「${r.note}」</div>
     ${r.cr ? `<div class="big2">${ii('cr', 26)} +<span class="num" data-count="${r.cr}">0</span></div>` : ''}
     ${lootHtml(r.items, .3)}
