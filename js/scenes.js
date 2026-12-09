@@ -283,7 +283,13 @@ function drawMap(x, S, now, f) {
     if (!Game.unlocked(m)) { x.fillStyle = '#6a6a88'; x.font = '12px DotGothic16, monospace'; x.fillText('?', R.x - 3, R.y + 4); return; }
     if (m.id === 'volt' && f % 50 < 3) { x.fillStyle = 'rgba(255,240,120,.35)'; x.beginPath(); x.arc(R.x, R.y, R.r, 0, 7); x.fill(); }
     if (m.id === 'star') { x.fillStyle = '#ffffff'; const t = f % 40; x.fillRect(R.x - 14 + (t % 7) * 4, R.y - 10 + (t % 5) * 4, 1, 1); }
+    const tmp = Game.temperedAt(now)?.mon === m.id;
+    if (tmp) {   // 歴戦個体: 赤いオーラと証のマーク
+      x.strokeStyle = f % 8 < 4 ? '#ff5a3a' : '#c8452e'; x.lineWidth = 1;
+      x.beginPath(); x.arc(R.x, R.y - 2, 10 + (f % 8 < 4 ? 1 : 0), 0, 7); x.stroke();
+    }
     spr(x, m.id, R.x - 8, R.y - 10 + (f % 16 < 8 ? 0 : -1));
+    if (tmp) spr(x, 'mark', R.x + 4, R.y - 22 - (f % 10 < 5 ? 1 : 0));
     hv.push({x: R.x - R.r, y: R.y - R.r, w: R.r * 2, h: R.r * 2, act: 'region', id: m.id});
   });
   // 狩人の様子

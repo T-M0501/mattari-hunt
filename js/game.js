@@ -26,12 +26,12 @@ const ORES = ['copper','iron','silver','stariron'];
 const MINE_NAMES = ['浅い坑道','鉄の層','銀の層','星鉄の層'];
 // req=必要火力 dur=所要秒 zeny=報酬 xp=経験値 cap=これ以上のLvでは経験値が入らない
 const MONS = [
-  {id:'boar',  name:'ボアモルグ',  cls:'苔牙獣', area:'苔むす森',   wpre:'苔牙', req:10,  dur:20,  zeny:30,   xp:6,   cap:6,  mats:['苔獣の毛皮','苔獣の大牙','苔獣の宝玉']},
-  {id:'sand',  name:'ザルガロン',  cls:'砂鰐竜', area:'灼熱の砂原', wpre:'砂竜', req:20,  dur:60,  zeny:80,   xp:14,  cap:10, mats:['砂竜の鱗','砂竜の甲殻','砂竜の紅玉']},
-  {id:'frost', name:'フロスガルム', cls:'氷牙獣', area:'凍てつく雪山', wpre:'氷牙', req:40,  dur:240, zeny:220,  xp:32,  cap:14, mats:['氷牙獣の毛','氷牙獣の鋭牙','氷牙獣の蒼玉']},
-  {id:'ember', name:'エンブラギア', cls:'炎蜥竜', area:'火の山',     wpre:'炎竜', req:80,  dur:600, zeny:600,  xp:72,  cap:18, mats:['炎竜の鱗','炎竜の火炎袋','炎竜の逆鱗']},
-  {id:'volt',  name:'ラガルヴォルト', cls:'雷翼竜', area:'雷鳴の高地', wpre:'雷翼', req:160, dur:1500, zeny:1700, xp:160, cap:22, mats:['雷翼竜の甲殻','雷翼竜の帯電殻','雷翼竜の宝玉']},
-  {id:'star',  name:'アステリオン', cls:'古龍・星喰らい', area:'星見の霊峰', wpre:'星喰', req:400, dur:3600, zeny:6000, xp:450, cap:99, mats:['星喰らいの外殻','星喰らいの角','星喰らいの天玉']},
+  {id:'boar',  name:'ボアモルグ',  cls:'苔牙獣', area:'苔むす森',   wpre:'苔牙', hr:1, req:10,  dur:20,  zeny:30,   xp:6,   cap:6,  mats:['苔獣の毛皮','苔獣の大牙','苔獣の宝玉']},
+  {id:'sand',  name:'ザルガロン',  cls:'砂鰐竜', area:'灼熱の砂原', wpre:'砂竜', hr:1, req:20,  dur:60,  zeny:80,   xp:14,  cap:10, mats:['砂竜の鱗','砂竜の甲殻','砂竜の紅玉']},
+  {id:'frost', name:'フロスガルム', cls:'氷牙獣', area:'凍てつく雪山', wpre:'氷牙', hr:2, req:40,  dur:240, zeny:220,  xp:32,  cap:14, mats:['氷牙獣の毛','氷牙獣の鋭牙','氷牙獣の蒼玉']},
+  {id:'ember', name:'エンブラギア', cls:'炎蜥竜', area:'火の山',     wpre:'炎竜', hr:4, req:80,  dur:600, zeny:600,  xp:72,  cap:18, mats:['炎竜の鱗','炎竜の火炎袋','炎竜の逆鱗']},
+  {id:'volt',  name:'ラガルヴォルト', cls:'雷翼竜', area:'雷鳴の高地', wpre:'雷翼', hr:6, req:160, dur:1500, zeny:1700, xp:160, cap:22, mats:['雷翼竜の甲殻','雷翼竜の帯電殻','雷翼竜の宝玉']},
+  {id:'star',  name:'アステリオン', cls:'古龍・星喰らい', area:'星見の霊峰', wpre:'星喰', hr:8, req:400, dur:3600, zeny:6000, xp:450, cap:99, mats:['星喰らいの外殻','星喰らいの角','星喰らいの天玉']},
 ];
 // 武器種: pw=火力倍率 dur=狩猟時間倍率 crown=金冠率 rare=レア率 carve=剥ぎ取り+ guard=失敗時の持ち帰り support=パーティ火力 stun=成功率+
 const WEAPONS = {
@@ -44,6 +44,26 @@ const WEAPONS = {
   bow:   {name:'弓', icon:'w_bow', pw:1.0, rare:1.5, d:'弱点を射抜く：レア素材が出やすい（×1.5）'},
   bg:    {name:'ボウガン', icon:'w_bg', pw:.95, support:.1, d:'援護射撃：パーティを組むと全員の火力+10%'},
 };
+// 防具（モンスターごとのシリーズ。1人1つ装備、Lv1〜3）。fx(Lv) が効果
+const ARMORS = {
+  boar:  {skill:'剥ぎ取り上手', fx:l=>({carve:l}), d:l=>`剥ぎ取り+${l}`},
+  sand:  {skill:'韋駄天', fx:l=>({dur:[1,.9,.82,.75][l]}), d:l=>`狩猟時間-${[0,10,18,25][l]}%`},
+  frost: {skill:'狙い澄まし', fx:l=>({stun:[0,.03,.06,.1][l]}), d:l=>`成功率+${[0,3,6,10][l]}%`},
+  ember: {skill:'剛力', fx:l=>({pw:[1,1.08,1.16,1.25][l]}), d:l=>`火力×${[1,1.08,1.16,1.25][l]}`},
+  volt:  {skill:'強運', fx:l=>({rare:[1,1.3,1.6,2][l]}), d:l=>`レア素材×${[1,1.3,1.6,2][l]}`},
+  star:  {skill:'星の加護', fx:l=>({crown:[1,1.5,2,2.5][l], pw:[1,1.05,1.1,1.15][l]}), d:l=>`金冠×${[1,1.5,2,2.5][l]}・火力×${[1,1.05,1.1,1.15][l]}`},
+};
+const armorCost = (id, l) => {   // l: 今のLv（0なら新しく作る）
+  const m = mon(id), need = {[id+'_c']: [6,10,15][l], [id+'_u']: [2,4,6][l]};
+  if (l >= 1) need[id+'_r'] = l;
+  if (l >= 2) need.mark = 3;
+  return {zeny: m.zeny * [3,8,20][l], need};
+};
+// 歴戦個体: 2時間ごとに、解放済みの狩り場のどこかに現れる（HR3から）
+const TEMPER_MS = 2 * 3600e3, TEMPER_HR = 3, TEMPER_REQ = 1.6;
+// ハンターランク: 狩猟・依頼で HRP がたまる。次の狩り場には HR も必要
+const HRP_MON = {boar:1, sand:2, frost:4, ember:8, volt:16, star:40};
+const hrNeed = hr => Math.round(20 * Math.pow(1.5, hr - 1));
 const HIRE_WEAPONS = ['sns','gs','bow','hm','ls'];
 const UNLOCK_KILLS = 3;   // 次のモンスター解放に必要な討伐数
 const RARE_RATE = .06, CROWN_RATE = .06, PITY = 30;   // PITY回レアが出なければ確定
@@ -106,7 +126,7 @@ for (const id of ['bento','nabe','feast']) ITEMS[id] = {name:MEALS[id].name, ico
 Object.assign(ITEMS, {
   stone:{name:'石材', icon:'stone', rank:0, val:2}, wood:{name:'木材', icon:'wood', rank:0, val:2}, mushroom:{name:'特産キノコ', icon:'mushroom', rank:0, val:6},
   copper:{name:'銅鉱石', icon:'copper', rank:1, val:8}, iron:{name:'鉄鉱石', icon:'iron', rank:1, val:20}, silver:{name:'銀鉱石', icon:'silver', rank:1, val:60},
-  stariron:{name:'星鉄', icon:'stariron', rank:1, val:200}, gem:{name:'大地の結晶', icon:'gem', rank:2, rare:true, val:300},
+  stariron:{name:'星鉄', icon:'stariron', rank:1, val:200}, mark:{name:'歴戦の証', icon:'mark', rank:2, rare:true, val:0}, gem:{name:'大地の結晶', icon:'gem', rank:2, rare:true, val:300},
 });
 const iic = (k, size) => ic(ITEMS[k].icon, size);
 
@@ -114,13 +134,13 @@ const iic = (k, size) => ic(ITEMS[k].icon, size);
 let S = null, tab = 'village', bootMsg = '';
 const $ = s => document.querySelector(s);
 const now = () => Date.now();
-const newHunter = (i, wp=0) => ({name:NAMES[i] || '新人', lv:1, xp:0, wp, wt:HIRE_WEAPONS[i % HIRE_WEAPONS.length], hunt:null, done:null});
+const newHunter = (i, wp=0) => ({name:NAMES[i] || '新人', lv:1, xp:0, wp, wt:HIRE_WEAPONS[i % HIRE_WEAPONS.length], arm:{}, ar:null, hunt:null, done:null});
 
 const freshNodes = () => Object.entries(NODES).flatMap(([type, d]) => Array.from({length: d.n}, () => ({type, at: 0})));
 const freshJobs = () => Object.fromEntries(JOBS.map(j => [j.id, 0]));
 function fresh() {
   return {v:VERSION, zeny:50, inv:{herb:4, honey:1, bento:1}, plots:[0,1,2].map(() => ({crop:null, at:0})),
-    hunters:[newHunter(0)], up:{plots:0,fert:0,hire:0,cap:0,mine:0}, jobs:freshJobs(), dex:{}, souv:{}, board:null, nodes:freshNodes(),
+    hunters:[newHunter(0)], hr:1, hrp:0, seenUnlock:['boar'], up:{plots:0,fert:0,hire:0,cap:0,mine:0}, jobs:freshJobs(), dex:{}, souv:{}, board:null, nodes:freshNodes(),
     mealPref:'none', guild:'repeat', autoForge:true, keep:20, tradeAt:0, lastCrop:'herb', lastSeen:now(), log:[]};
 }
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
@@ -137,6 +157,10 @@ function normalize(o) {
   if (['off','repeat','auto'].includes(o.guild)) s.guild = o.guild;
   if (s.guild === 'auto' && s.jobs.guild < 2) s.guild = 'repeat';
   s.zeny = Math.max(0, +o.zeny || 0);
+  if (o.hr === undefined) {   // v3以前: これまでの討伐数からハンターランクを計算
+    let p = 0; for (const [k, d] of Object.entries(o.dex || {})) p += (d.n|0) * (HRP_MON[k] || 0);
+    while (p >= hrNeed(s.hr)) { p -= hrNeed(s.hr); s.hr++; } s.hrp = p;
+  } else { s.hr = Math.max(1, o.hr|0); s.hrp = Math.max(0, +o.hrp || 0); }
   s.inv = {};
   for (const [k,n] of Object.entries(o.inv || {})) if (ITEMS[k] && n > 0) s.inv[k] = Math.floor(n);
   for (const [k,d] of Object.entries(o.dex || {})) if (MONS.some(m => m.id === k))
@@ -146,6 +170,8 @@ function normalize(o) {
     const x = Object.assign(newHunter(i), h);
     x.lv = Math.max(1, x.lv|0); x.xp = Math.max(0, +x.xp || 0); x.wp = Math.max(0, x.wp|0);
     if (!WEAPONS[x.wt]) x.wt = newHunter(i).wt;
+    const arm = {}; for (const [k, v] of Object.entries(x.arm || {})) if (ARMORS[k]) arm[k] = clampInt(v, 0, 3);
+    x.arm = arm; if (!arm[x.ar]) x.ar = null;
     if (x.hunt && !MONS.some(m => m.id === x.hunt.mon)) x.hunt = null;
     if (x.done && !MONS.some(m => m.id === x.done.mon)) x.done = null;
     return x;
@@ -165,6 +191,7 @@ function normalize(o) {
   s.autoForge = o.autoForge !== false;
   s.tradeAt = +o.tradeAt || 0;
   s.lastSeen = +o.lastSeen || now();
+  s.seenUnlock = Array.isArray(o.seenUnlock) ? o.seenUnlock.filter(id => mon(id)) : undefined;   // 未設定は起動時に補う
   s.log = Array.isArray(o.log) ? o.log.slice(0, 30).map(String) : [];
   return s;
 }
@@ -193,20 +220,54 @@ const capMs = () => [2,4,8,12][S.up.cap] * 3600e3;
 const growMs = crop => CROPS[crop].sec * 1000 * Math.pow(.9, S.up.fert);
 const needXp = lv => Math.round(15 * Math.pow(1.35, lv-1));
 const W = h => WEAPONS[h.wt] || WEAPONS.sns;
-const power = (h, meal) => 10 * Math.pow(1.3, h.wp) * (1 + .06*(h.lv-1)) * W(h).pw * (1 + (MEALS[meal]?.bonus || 0));
+// 武器種と防具スキルを合わせた特性
+function traits(h) {
+  const w = W(h), a = h.ar && h.arm?.[h.ar] ? ARMORS[h.ar].fx(h.arm[h.ar]) : {};
+  return {pw:(w.pw||1)*(a.pw||1), dur:(w.dur||1)*(a.dur||1), crown:(w.crown||1)*(a.crown||1), rare:(w.rare||1)*(a.rare||1),
+    carve:(w.carve||0)+(a.carve||0), stun:(w.stun||0)+(a.stun||0), guard:w.guard||0, support:w.support||0};
+}
+const tmax = (hs, k) => Math.max(...hs.map(h => traits(h)[k]));
+const tsum = (hs, k) => hs.reduce((a, h) => a + traits(h)[k], 0);
+const power = (h, meal) => 10 * Math.pow(1.3, h.wp) * (1 + .06*(h.lv-1)) * traits(h).pw * (1 + (MEALS[meal]?.bonus || 0));
+const armorName = h => h.ar ? `${mon(h.ar).wpre}シリーズ Lv${h.arm[h.ar]}` : '防具なし';
 const wname = h => (h.wp === 0 ? '骨の' : MONS[Math.min(Math.floor((h.wp-1)/2), 5)].wpre + 'の') + W(h).name;
 // パーティ: 火力は合計×(1-0.1×(人数-1))。報酬は1回分を(1+0.3×(人数-1))倍
 const PARTY_MAX = 3;
-const has = (hs, k) => hs.filter(h => W(h)[k]).length;
 const partyPower = (hs, meal) => {
-  const n = hs.length, sup = n > 1 ? 1 + .1 * has(hs, 'support') : 1;
+  const n = hs.length, sup = n > 1 ? 1 + tsum(hs, 'support') : 1;
   return hs.reduce((a, h) => a + power(h, 'none'), 0) * (1 - .1 * (n - 1)) * sup * (1 + (MEALS[meal]?.bonus || 0));
 };
 // 火力が必要火力と同じで85%、半分で30%、1.11倍以上で97%（ハンマーは気絶で+5%）
-const chanceP = (hs, m, meal) => Math.min(.97, Math.max(.05, 1.1 * partyPower(hs, meal) / m.req - .25 + (has(hs, 'stun') ? .05 : 0)));
-const durOf = (hs, m) => m.dur * 1000 * hs.reduce((a, h) => a + (W(h).dur || 1), 0) / hs.length;
+// tmp=歴戦個体（必要火力×1.6）
+const reqOf = (m, tmp) => m.req * (tmp ? TEMPER_REQ : 1);
+const chanceP = (hs, m, meal, tmp) => Math.min(.97, Math.max(.05, 1.1 * partyPower(hs, meal) / reqOf(m, tmp) - .25 + tmax(hs, 'stun')));
+const durOf = (hs, m) => m.dur * 1000 * tsum(hs, 'dur') / hs.length;
 const partyOf = h => (h.hunt?.party || [S.hunters.indexOf(h)]).map(i => S.hunters[i]).filter(Boolean);
-const unlocked = m => { const i = MONS.indexOf(m); return i === 0 || (S.dex[MONS[i-1].id]?.n || 0) >= UNLOCK_KILLS; };
+const killsOk = m => { const i = MONS.indexOf(m); return i === 0 || (S.dex[MONS[i-1].id]?.n || 0) >= UNLOCK_KILLS; };
+const unlocked = m => killsOk(m) && S.hr >= m.hr;
+const lockText = m => { const prev = MONS[MONS.indexOf(m)-1];
+  if (!killsOk(m)) return unlocked(prev) ? `${prev.name}をあと${UNLOCK_KILLS - (S.dex[prev.id]?.n || 0)}回討伐で解放` : 'まだ見ぬ大物';
+  return `HR${m.hr}で解放（いまHR${S.hr}）`; };
+// その時刻に歴戦個体がいる狩り場（いなければ null）
+function temperedAt(t) {
+  if (S.hr < TEMPER_HR) return null;
+  const un = MONS.filter(unlocked); if (un.length < 2) return null;
+  const slot = Math.floor(t / TEMPER_MS), R = seeded('tmp' + slot);
+  return {mon: un[Math.floor(R() * un.length)].id, end: (slot + 1) * TEMPER_MS};
+}
+const isTempered = (id, t) => temperedAt(t)?.mon === id;
+// HRP を得る。ランクアップと、それで開いた狩り場を rep に記録
+function gainHrp(n, rep) {
+  S.hrp += n;
+  while (S.hrp >= hrNeed(S.hr)) { S.hrp -= hrNeed(S.hr); S.hr++; const z = 300 * S.hr; S.zeny += z; rep.hrUp.push({hr:S.hr, z}); }
+  checkUnlocks(rep);
+}
+// まだ知らせていない新しい狩り場を rep.unlocks に積む
+function checkUnlocks(rep) {
+  const seen = S.seenUnlock || [];
+  for (const m of MONS) if (unlocked(m) && !seen.includes(m.id) && !rep.unlocks.includes(m.id)) rep.unlocks.push(m.id);
+  S.seenUnlock = MONS.filter(unlocked).map(m => m.id);
+}
 const forgeCost = h => {
   const L = h.wp, t = Math.min(Math.floor(L/2), 5), mid = MONS[t].id, need = {};
   need[mid+'_c'] = 2 + L;
@@ -241,10 +302,12 @@ function ensureBoard() {
   ].map(q => ({...q, done:false}))};
 }
 const questReady = q => !q.done && (q.type === 'hunt' ? q.prog >= q.n : inv(q.item) >= q.n);
-function questDo(q) {
+function questDo(q, rep) {
   if (q.type === 'deliver') addInv(q.item, -q.n);
   q.done = true; S.zeny += q.zeny;
   for (const [k,n] of Object.entries(q.reward)) addInv(k, n);
+  const top = MONS.filter(unlocked).pop();
+  gainHrp(5 + HRP_MON[top.id] * 2, rep);   // 依頼の達成は HRP が多め
 }
 const questTitle = q => q.type === 'hunt' ? `【狩猟】${mon(q.mon).name}を${q.n}頭` : `【納品】${ITEMS[q.item].name}を${q.n}個`;
 
@@ -287,7 +350,7 @@ function sellSurplus() {
 function cookOne(id) { for (const [k,n] of Object.entries(MEALS[id].cost)) addInv(k,-n); addInv(id, 1); }
 
 // ================= 狩猟の進行 =================
-function newReport() { return {hunts:0, ok:0, zeny:0, items:{}, crowns:0, rares:0, crops:{}, gathered:{}, cooked:{}, sold:0, forged:[], quests:0, sent:0, lv:[], lvMap:{}, first:[], unlocks:[], souv:[], live:[]}; }
+function newReport() { return {hunts:0, ok:0, zeny:0, items:{}, crowns:0, rares:0, crops:{}, gathered:{}, cooked:{}, sold:0, forged:[], quests:0, sent:0, hrUp:[], tmp:0, lv:[], lvMap:{}, first:[], unlocks:[], souv:[], live:[]}; }
 
 // party: 参加するハンターの番号（先頭がリーダー）。メンバーには leader を記録し、結果はリーダーがまとめて受け取る
 function startHunt(h, monId, startAt, party) {
@@ -295,30 +358,33 @@ function startHunt(h, monId, startAt, party) {
   const li = S.hunters.indexOf(h); party = party && party.length ? party : [li];
   if (S.mealPref !== 'none' && inv(S.mealPref) > 0) { addInv(S.mealPref, -1); meal = S.mealPref; }
   const end = startAt + durOf(party.map(i => S.hunters[i]), m);
-  h.hunt = {mon:monId, start:startAt, end, meal, party};
-  for (const j of party) if (j !== li) S.hunters[j].hunt = {mon:monId, start:startAt, end, meal:null, leader:li};
+  const tmp = isTempered(monId, startAt) || undefined;
+  h.hunt = {mon:monId, start:startAt, end, meal, party, tmp};
+  for (const j of party) if (j !== li) S.hunters[j].hunt = {mon:monId, start:startAt, end, meal:null, leader:li, tmp};
 }
 function roll(h) {
   const hu = h.hunt, m = mon(hu.mon), hs = partyOf(h), n = hs.length;
   const firstEver = !Object.values(S.dex).some(d => d.n || d.fail);   // 人生最初の狩りは必ず成功
-  const ok = firstEver || Math.random() < chanceP(hs, m, hu.meal);
-  const r = {hunter:hs.map(x => x.name).join('・'), party:hu.party || [S.hunters.indexOf(h)], mon:m.id, ok, zeny:0, items:{}, crown:false, rare:false, first:false, xp:0, note:'', souv:null};
+  const ok = firstEver || Math.random() < chanceP(hs, m, hu.meal, hu.tmp);
+  const r = {hunter:hs.map(x => x.name).join('・'), party:hu.party || [S.hunters.indexOf(h)], mon:m.id, ok, tmp:!!hu.tmp, zeny:0, items:{}, crown:false, rare:false, first:false, xp:0, note:'', souv:null};
   const add = (k,n) => r.items[m.id+'_'+k] = (r.items[m.id+'_'+k]||0) + n;
   if (!ok) {
-    const guard = Math.max(0, ...hs.map(x => W(x).guard || 0));   // ランスがいれば失敗でも持ち帰る
+    const guard = tmax(hs, 'guard');   // ランスがいれば失敗でも持ち帰る
     r.zeny = Math.round(m.zeny * Math.max(.1, guard)); r.xp = Math.ceil(m.xp/4/Math.sqrt(n)); r.note = pick(DIARY.fail);
     if (guard) { add('c', 1); r.guarded = true; }
     return r;
   }
   const mult = 1 + .3 * (n - 1);
-  r.crown = Math.random() < CROWN_RATE * (has(hs, 'crown') ? 1.5 : 1);
-  r.zeny = Math.round(m.zeny * mult * (.85 + Math.random()*.3) * (r.crown ? 2 : 1));
+  const tk = hu.tmp ? 2 : 1;   // 歴戦個体は報酬2倍
+  r.crown = Math.random() < CROWN_RATE * tmax(hs, 'crown');
+  r.zeny = Math.round(m.zeny * mult * (.85 + Math.random()*.3) * (r.crown ? 2 : 1) * tk);
   // 経験値: 強すぎる相手では減る。パーティは1人あたり 1/√人数 に分配
-  r.xp = Math.max(1, Math.round(m.xp * Math.min(1, 1.2 * m.req / partyPower(hs, 'none')) / Math.sqrt(n)));
-  add('c', 1 + Math.floor(Math.random()*3) + (r.crown ? 2 : 0) + (n - 1) + has(hs, 'carve'));
+  r.xp = Math.max(1, Math.round(m.xp * Math.min(1, 1.2 * reqOf(m, hu.tmp) / partyPower(hs, 'none')) / Math.sqrt(n) * (hu.tmp ? 1.5 : 1)));
+  add('c', 1 + Math.floor(Math.random()*3) + (r.crown ? 2 : 0) + (n - 1) + tsum(hs, 'carve') + (hu.tmp ? 2 : 0));
+  if (hu.tmp) r.items.mark = 1 + (r.crown ? 1 : 0);
   if (Math.random() < .35 * mult) add('u', 1);
   const dry = S.dex[m.id]?.dry || 0;
-  if (dry + 1 >= PITY || Math.random() < RARE_RATE * mult * (r.crown ? 2.5 : 1) * (has(hs, 'rare') ? 1.5 : 1)) { add('r', 1); r.rare = true; }
+  if (dry + 1 >= PITY || Math.random() < RARE_RATE * mult * (r.crown ? 2.5 : 1) * tmax(hs, 'rare') * tk) { add('r', 1); r.rare = true; }
   if (Math.random() < SOUV_RATE) r.souv = pick(SOUVENIRS).id;
   r.note = pick(DIARY[m.id]);
   return r;
@@ -331,12 +397,14 @@ function applyRes(r, hs, rep) {
     d.n++; rep.ok++;
     if (r.rare) { d.rare++; d.dry = 0; rep.rares++; } else d.dry++;
     if (r.crown) { d.crown++; rep.crowns++; }
-    const next = MONS[MONS.indexOf(m) + 1];
-    if (next && d.n === UNLOCK_KILLS) { r.unlock = next.id; rep.unlocks.push(next.id); }
     for (const q of S.board?.quests || []) if (q.type === 'hunt' && q.mon === r.mon && !q.done) q.prog = Math.min(q.n, q.prog + 1);
   } else d.fail++;
   if (r.souv) { r.souvNew = !S.souv[r.souv]; S.souv[r.souv] = (S.souv[r.souv]||0) + 1; rep.souv.push(r.souv); }
-  S.zeny += r.zeny; rep.zeny += r.zeny; rep.hunts++;
+  S.zeny += r.zeny; rep.zeny += r.zeny; rep.hunts++; if (r.tmp && r.ok) rep.tmp++;
+  const u0 = rep.unlocks.length, h0 = rep.hrUp.length;
+  if (r.ok) gainHrp(HRP_MON[r.mon] * (r.tmp ? 3 : 1), rep);
+  if (rep.unlocks.length > u0) r.unlock = rep.unlocks[rep.unlocks.length - 1];
+  if (rep.hrUp.length > h0) r.hrUp = rep.hrUp[rep.hrUp.length - 1].hr;
   for (const [k,n] of Object.entries(r.items)) { addInv(k,n); rep.items[k] = (rep.items[k]||0) + n; }
   for (const h of hs) {
     if (h.lv >= m.cap) continue;   // 適正Lvを超えたハンターには経験値が入らない
@@ -346,13 +414,13 @@ function applyRes(r, hs, rep) {
     if (h.lv > lv0) { rep.lvMap[h.name] = [rep.lvMap[h.name]?.[0] ?? lv0, h.lv]; rep.lv = Object.entries(rep.lvMap).map(([n,[a,b]]) => `${n} Lv${a}→${b}`); }
   }
   rep.live.push(r);
-  S.log.unshift(`${r.hunter}：${m.name} ${r.ok ? 'クエストクリア' : '失敗'} +${fmt(r.zeny)}z${r.crown?' 金冠':''}${r.rare?' レア素材':''}${r.souv?' おみやげ':''}`);
+  S.log.unshift(`${r.hunter}：${r.tmp?'歴戦の':''}${m.name} ${r.ok ? 'クエストクリア' : '失敗'} +${fmt(r.zeny)}z${r.crown?' 金冠':''}${r.rare?' レア素材':''}${r.souv?' おみやげ':''}`);
   S.log.length = Math.min(S.log.length, 30);
 }
 // おまかせ派遣の行き先: 未達成の狩猟依頼の相手（成功率70%以上なら）→ 成功率70%以上で最も手強い相手 → それも無ければ一番勝てそうな相手
-function bestTarget(h) {
+function bestTarget(h, at) {
   const meal = S.mealPref !== 'none' && inv(S.mealPref) > 0 ? S.mealPref : 'none';
-  const un = MONS.filter(unlocked), c = m => chanceP([h], m, meal);
+  const un = MONS.filter(unlocked), c = m => chanceP([h], m, meal, isTempered(m.id, at));
   const quest = (S.board?.quests || []).filter(q => q.type === 'hunt' && !q.done && q.prog < q.n).map(q => mon(q.mon)).find(m => unlocked(m) && c(m) >= .7);
   if (quest) return quest;
   const ok = un.filter(m => c(m) >= .7);
@@ -406,7 +474,7 @@ function tick(t, rep) {
     if (!any) break;
   }
   // 受付嬢: 達成した依頼を報告
-  if (S.jobs.guild) for (const q of S.board?.quests || []) if (questReady(q)) { questDo(q); rep.quests++; changed = true; }
+  if (S.jobs.guild) for (const q of S.board?.quests || []) if (questReady(q)) { questDo(q, rep); rep.quests++; changed = true; }
   // 行商人: 10分ごとに売る
   if (S.jobs.trade && t - S.tradeAt >= TRADE_EVERY) { S.tradeAt = t; const g = sellSurplus(); if (g) { rep.sold += g; changed = true; } }
   // 加工屋の弟子: いちばん弱いハンターの武器を強化（1回の処理で最大5回）
@@ -423,7 +491,7 @@ function autoDispatch(at, rep) {
   let sent = false;
   for (const h of S.hunters) {
     if (h.hunt || h.done) continue;
-    const m = bestTarget(h); if (!m) continue;
+    const m = bestTarget(h, at); if (!m) continue;
     startHunt(h, m.id, at); rep.sent++; sent = true;
   }
   return sent;
@@ -489,11 +557,17 @@ function viewVillage() {
 function huntStatus(hu) {
   const m = mon(hu.hunt.mon), ph = Scenes.phase(hu, now());
   const who = hu.hunt.leader !== undefined ? `（${S.hunters[hu.hunt.leader].name}のパーティ）` : hu.hunt.party?.length > 1 ? `（${hu.hunt.party.length}人パーティ）` : '';
-  return {go:`${m.area}へ移動中`, hunt:`${m.name}と交戦中！`, back:`村へ帰還中`}[ph.name] + who;
+  return {go:`${m.area}へ移動中`, hunt:`${hu.hunt.tmp ? '歴戦の' : ''}${m.name}と交戦中！`, back:`村へ帰還中`}[ph.name] + who;
 }
-const hunterTags = hu => `<span class="tag">Lv${hu.lv}</span><span class="tag">${ic(W(hu).icon, 12)}${wname(hu)}+${hu.wp}</span><span class="tag">火力${Math.round(power(hu,'none'))}</span>`;
+const hunterTags = hu => `<span class="tag">Lv${hu.lv}</span><span class="tag">${ic(W(hu).icon, 12)}${wname(hu)}+${hu.wp}</span>${hu.ar ? `<span class="tag">${ic('armor', 12)}${ARMORS[hu.ar].skill}</span>` : ''}<span class="tag">火力${Math.round(power(hu,'none'))}</span>`;
 function viewHunt() {
   let h = `<div class="scene"><canvas id="worldmap"></canvas></div><div class="sub center">狩り場をタップでクエスト受注。拠点の小屋をタップで報告を受け取る</div>`;
+  const tp = temperedAt(now()), nextLock = MONS.find(m => !unlocked(m));
+  h += `<div class="card"><div class="row">${ic('hr', 24)}<div class="grow">ハンターランク <b class="gold">HR${S.hr}</b> <span class="small">あと ${hrNeed(S.hr) - Math.floor(S.hrp)} HRP</span>
+    <div class="bar"><i style="width:${S.hrp/hrNeed(S.hr)*100}%;background:var(--acc)"></i></div>
+    <div class="sub">${nextLock ? '次の狩り場：' + lockText(nextLock) : 'すべての狩り場を解放済み'}</div></div></div>
+    ${tp ? `<div class="row tmpbox">${ic('mark', 24)}<div class="grow"><b>歴戦個体が出現中：</b>${mon(tp.mon).area}の${mon(tp.mon).name}<div class="sub">必要火力×${TEMPER_REQ}・報酬2倍・レア2倍・歴戦の証　あと<span data-left="${tp.end}"></span></div></div></div>`
+      : `<div class="sub" style="margin-top:4px">${ic('mark')} ${S.hr < TEMPER_HR ? `HR${TEMPER_HR}になると、強くて報酬の多い「歴戦個体」が現れます` : '歴戦個体は次の狩り場がそろうと現れます'}</div>`}</div>`;
   if (S.jobs.guild) {
     const opt = [['off','手動'], ['repeat','同じクエストを繰り返す'], ...(S.jobs.guild >= 2 ? [['auto','おまかせ派遣']] : [])];
     h += h2('bell', '受付嬢への指示') + `<div class="seg">${opt.map(([k,n]) => `<button class="btn ${S.guild===k?'on':''}" data-act="guild" data-id="${k}">${n}</button>`).join('')}</div>
@@ -514,14 +588,15 @@ function viewHunt() {
   return h;
 }
 function viewForge() {
-  let h = h2('anvil', '加工屋：武器の強化（+5ごとにレア素材が必要）');
+  let h = h2('anvil', '加工屋：武器の強化と防具づくり') + `<div class="sub">武器は+5ごとにレア素材。防具はモンスターごとのシリーズで、1人1つ装備するとスキルが付きます（Lv3には歴戦の証）。</div>`;
   if (S.jobs.smith) h += `<div class="seg" style="margin-bottom:6px"><button class="btn ${S.autoForge?'on':''}" data-act="autoForge">${ic('anvil')} 弟子の自動強化 ${S.autoForge?'ON':'OFF'}</button></div>`;
   S.hunters.forEach((hu,i) => {
     const c = forgeCost(hu), next = {...hu, wp:hu.wp+1};
     h += `<div class="card"><div class="row">${ic(W(hu).icon, 32)}<div class="grow"><b>${hu.name}</b>　${wname(hu)} +${hu.wp} → ${wname(next)} +${hu.wp+1}<div class="sub">火力 ${Math.round(power(hu,'none'))} → ${Math.round(power(next,'none'))}</div>
       <div class="small"><span class="${S.zeny>=c.zeny?'good':'bad'}">${zny(c.zeny)}</span> ${Object.entries(c.need).map(([k,n])=>`<span class="${inv(k)>=n?'good':'bad'}">${iic(k)}${ITEMS[k].name}${inv(k)}/${n}</span>`).join(' ')}</div></div>
       <button class="btn pri" data-act="forge" data-i="${i}" ${canPay(c)?'':'disabled'}>強化</button></div>
-      <button class="btn" style="width:100%;margin-top:6px" data-act="wtModal" data-i="${i}">武器種を持ち替える（いま：${W(hu).name}）</button></div>`;
+      <div class="row" style="margin-top:6px"><button class="btn grow" data-act="wtModal" data-i="${i}">${ic(W(hu).icon)} 武器種：${W(hu).name}</button>
+      <button class="btn grow" data-act="armorModal" data-i="${i}">${ic('armor')} ${hu.ar ? `${ARMORS[hu.ar].skill} Lv${hu.arm[hu.ar]}` : '防具を作る'}</button></div></div>`;
   });
   return h;
 }
@@ -537,8 +612,8 @@ function production() {
   }
   let zeny = 0;
   if (guildOn()) for (const h of S.hunters) if (h.hunt && h.hunt.leader === undefined) {
-    const hs = partyOf(h), m = mon(h.hunt.mon), c = chanceP(hs, m, h.hunt.meal);
-    zeny += (c * m.zeny * (1 + .3 * (hs.length - 1)) + (1 - c) * m.zeny * .1) * 3600e3 / (h.hunt.end - h.hunt.start);
+    const hs = partyOf(h), m = mon(h.hunt.mon), c = chanceP(hs, m, h.hunt.meal, h.hunt.tmp);
+    zeny += (c * m.zeny * (h.hunt.tmp ? 2 : 1) * (1 + .3 * (hs.length - 1)) + (1 - c) * m.zeny * .1) * 3600e3 / (h.hunt.end - h.hunt.start);
   }
   return {out, zeny};
 }
@@ -567,10 +642,9 @@ function viewDex() {
   MONS.forEach((m, i) => {
     const d = S.dex[m.id];
     if (!unlocked(m)) {
-      const prev = MONS[i-1], left = UNLOCK_KILLS - (S.dex[prev.id]?.n || 0);
-      h += `<div class="card sub row">${ic('lock', 24)}<div>？？？（${unlocked(prev) ? `${prev.name}をあと${left}回討伐で解放` : 'まだ見ぬ大物'}）</div></div>`; return;
+      h += `<div class="card sub row">${ic('lock', 24)}<div>？？？（${lockText(m)}）</div></div>`; return;
     }
-    h += `<div class="card"><div class="row">${monIcon(m.id, 48)}<div class="grow"><b>${m.name}</b> <span class="sub">${m.cls}／${m.area}</span><div><span class="tag">必要火力${m.req}</span><span class="tag">経験値はLv${m.cap}まで</span></div>
+    h += `<div class="card"><div class="row">${monIcon(m.id, 48)}<div class="grow"><b>${m.name}</b> <span class="sub">${m.cls}／${m.area}</span><div><span class="tag">必要火力${m.req}</span><span class="tag">経験値はLv${m.cap}まで</span><span class="tag">${ic('armor',12)}${m.wpre}シリーズ：${ARMORS[m.id].skill}</span></div>
       <div class="sub">討伐 ${d?.n||0} ／ 失敗 ${d?.fail||0} ／ ${ic('crown')}${d?.crown||0} ／ ${ic('rare')}${d?.rare||0}　レア確定まで あと${PITY - (d?.dry||0)}回</div></div></div>
       <div class="inv" style="margin-top:6px">${['c','u','r'].map(k=>itemChip(m.id+'_'+k, inv(m.id+'_'+k))).join('')}</div></div>`;
   });
@@ -595,7 +669,7 @@ function viewSet() {
   return h;
 }
 function renderHeader() {
-  $('#zeny').innerHTML = zny(S.zeny);
+  $('#zeny').innerHTML = `<span class="hrb">${ic('hr')}HR${S.hr}</span> ${zny(S.zeny)}`;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const n = S.hunters.filter(h => h.done).length, b = $('#badge'); b.hidden = !n; b.textContent = n;
   const q = (S.board?.quests || []).filter(questReady).length, bv = $('#badgeV'); bv.hidden = !q; bv.textContent = q;
@@ -654,7 +728,7 @@ function showResultModal(r) {
   const n = Object.keys(r.items).length, end = .4 + n * .2 + (r.rare ? .6 : 0);
   const sv = r.souv && SOUVENIRS.find(x => x.id === r.souv);
   Sound.sfx(r.ok ? 'ok' : 'fail'); if (r.rare || r.crown || r.unlock) setTimeout(() => Sound.sfx('rare'), 700);
-  openModal(`<div class="reveal"><div class="qc ${r.ok?'':'ng'}">${r.ok?'クエストクリア！':'クエスト失敗…'}</div><div class="big">${monIcon(m.id, 96, 'bob')}</div><h3>${r.hunter}の報告：${m.name}${r.ok?'を狩猟':'を仕留め損ねた'}</h3>
+  openModal(`<div class="reveal"><div class="qc ${r.ok?'':'ng'}">${r.ok?'クエストクリア！':'クエスト失敗…'}</div>${r.tmp?`<div class="tmptag big">${ic('mark',16)} 歴戦個体</div>`:''}<div class="big">${monIcon(m.id, 96, 'bob')}</div><h3>${r.hunter}の報告：${m.name}${r.ok?'を狩猟':'を仕留め損ねた'}</h3>
     <div class="sub">「${r.note}」</div>
     <div class="gold big2">${ic('coin', 24)} +<span data-count="${r.zeny}">0</span>z</div>
     ${r.first?delayed('初討伐ボーナス ×3！', .3, 'gold'):''}
@@ -664,6 +738,7 @@ function showResultModal(r) {
     ${r.crown?delayed(`${ic('crown', 24)} 金冠サイズ！`, end, 'crown'):''}
     ${r.rare?delayed(`${ic('rare', 24)} レア素材ゲット！`, end + .2, 'rarebox'):''}
     ${sv?delayed(`おみやげ：${sv.emoji} ${sv.name}${r.souvNew?' <span class="new">NEW!</span>':''}<div class="sub">${sv.text}</div>`, end + .4):''}
+    ${r.hrUp?delayed(`${ic('hr', 24)} ハンターランクが HR${r.hrUp} に上がった！`, end + .5, 'crown'):''}
     ${r.unlock?delayed(`${ic('map', 20)} 新しい狩り場が解放：${monIcon(r.unlock, 32)} ${mon(r.unlock).area}の${mon(r.unlock).name}`, end + .6, 'gold'):''}
     <button class="btn pri" style="margin-top:14px;width:100%" data-act="close">OK</button></div>`);
 }
@@ -682,6 +757,8 @@ function showReportModal(rep, title) {
     ${Object.keys(rep.cooked).length?delayed(`${ic('nabe')} 作り置き ${itemsLine(rep.cooked)}`, .3):''}
     ${lootHtml(rep.items, .3)}
     ${rep.quests?delayed(`${ic('scroll')} 依頼達成 ×${rep.quests}`, next(), 'gold'):''}
+    ${rep.tmp?delayed(`${ic('mark')} 歴戦個体を狩猟 ×${rep.tmp}`, next(), 'gold'):''}
+    ${rep.hrUp.length?delayed(`${ic('hr')} ハンターランク HR${rep.hrUp[rep.hrUp.length-1].hr} に！（ランク報酬 +${fmt(rep.hrUp.reduce((a,x)=>a+x.z,0))}z）`, next(), 'crown'):''}
     ${rep.forged.length?delayed(`${ic('anvil')} 武器強化：${rep.forged.slice(-3).join('、')}${rep.forged.length>3?' ほか':''}`, next(), 'good'):''}
     ${rep.lv.length?delayed(`レベルアップ：${rep.lv.join('、')}`, next(), 'good'):''}
     ${rep.crowns?delayed(`${ic('crown')} 金冠 ×${rep.crowns}`, next(), 'crown'):''}
@@ -696,12 +773,13 @@ function announceLive(rep) {
   if (rep.sold) { toast(`${ic('bag')} 行商人が余りを売った +${fmt(rep.sold)}z`); Sound.sfx('coin'); }
   if (rep.quests) { toast(`${ic('bell')} 受付嬢が依頼の達成を報告しました`, true); Sound.sfx('quest'); }
   for (const f of rep.forged) toast(`${ic('anvil')} 弟子が武器を強化：${f}`, true);
-  if (!rep.live.length) { for (const l of rep.lv) toast('レベルアップ！ ' + l, true); return; }
-  const special = rep.live.filter(r => r.first || r.unlock || r.crown || r.rare || r.souvNew);
+  const special = rep.live.filter(r => r.first || r.unlock || r.crown || r.rare || r.souvNew || r.hrUp || r.tmp);
   const shown = special.length && !modalOpen() ? special[special.length-1] : null;
   if (shown) showResultModal(shown);
+  for (const x of rep.hrUp) if (shown?.hrUp !== x.hr) { toast(`${ic('hr')} HR${x.hr} に上がった！ ランク報酬 +${fmt(x.z)}z`, true); Sound.sfx('level'); }
+  for (const id of rep.unlocks) if (shown?.unlock !== id) toast(`${ic('map')} 新しい狩り場：${mon(id).area}の${mon(id).name}`, true);
   const normal = rep.live.filter(r => r !== shown);
-  normal.slice(0, 3).forEach(r => toast(`${monIcon(r.mon, 16)} ${r.hunter} ${r.ok?'クリア':'失敗'} +${fmt(r.zeny)}z${r.crown?' '+ic('crown'):''}${r.rare?' '+ic('rare'):''}`, r.rare || r.crown));
+  normal.slice(0, 3).forEach(r => toast(`${monIcon(r.mon, 16)} ${r.tmp?'歴戦 ':''}${r.hunter} ${r.ok?'クリア':'失敗'} +${fmt(r.zeny)}z${r.crown?' '+ic('crown'):''}${r.rare?' '+ic('rare'):''}`, r.rare || r.crown));
   if (normal.length > 3) toast(`ほか ${normal.length - 3} 件の帰還報告`);
   for (const l of rep.lv) toast('レベルアップ！ ' + l, true);
   if (rep.lv.length) Sound.sfx('level');
@@ -739,8 +817,8 @@ function dispatchModal() {
   if (!draft.members.length) { const o = idleHunters()[0]; if (!o) { closeModal(); toast('待機中のハンターがいません'); return; } draft.members = [o.i]; }
   const hs = draft.members.map(i => S.hunters[i]), meal = S.mealPref !== 'none' && inv(S.mealPref) > 0 ? S.mealPref : 'none';
   const n = hs.length, names = hs.map(h => h.name).join('・');
-  const row = m => { const p = Math.round(chanceP(hs, m, meal) * 100), noXp = hs.every(h => h.lv >= m.cap);
-    return `<div class="card row">${monIcon(m.id, 40)}<div class="grow"><b>${m.name}</b> <span class="tag">必要${m.req}</span><div class="sub">${m.area}／所要 ${mmss(durOf(hs, m))} ／ 成功率 <span class="${pctClass(p)}">${p}%</span> ／ 約${fmt(m.zeny*(1+.3*(n-1)))}z${noXp?' ／ 経験値なし':''}</div></div><button class="btn pri" data-act="go" data-id="${m.id}">受注</button></div>`; };
+  const row = m => { const tmp = isTempered(m.id, now()), p = Math.round(chanceP(hs, m, meal, tmp) * 100), noXp = hs.every(h => h.lv >= m.cap);
+    return `<div class="card row ${tmp?'tmpcard':''}">${monIcon(m.id, 40)}<div class="grow">${tmp?`<span class="tmptag">${ic('mark',12)}歴戦</span> `:''}<b>${m.name}</b> <span class="tag">必要${Math.round(reqOf(m, tmp))}</span><div class="sub">${m.area}／所要 ${mmss(durOf(hs, m))} ／ 成功率 <span class="${pctClass(p)}">${p}%</span> ／ 約${fmt(m.zeny*(1+.3*(n-1))*(tmp?2:1))}z${noXp?' ／ 経験値なし':''}</div></div><button class="btn pri" data-act="go" data-id="${m.id}">受注</button></div>`; };
   let h;
   if (draft.mon) {
     const m = mon(draft.mon), there = S.hunters.filter(x => x.hunt?.mon === m.id);
@@ -748,9 +826,10 @@ function dispatchModal() {
   } else {
     const locked = MONS.find(m => !unlocked(m));
     h = `<h3>${names}のクエスト受注</h3>` + partyPicker() + MONS.filter(unlocked).map(row).join('') +
-      (locked ? `<div class="card sub">${ic('lock')} ？？？ … ${MONS[MONS.indexOf(locked)-1].name}をあと${UNLOCK_KILLS - (S.dex[MONS[MONS.indexOf(locked)-1].id]?.n||0)}回討伐で解放</div>` : '');
+      (locked ? `<div class="card sub">${ic('lock')} ？？？ … ${lockText(locked)}</div>` : '');
   }
-  const bonus = [has(hs,'support') && n > 1 ? 'ボウガンの援護+10%' : '', has(hs,'stun') ? 'ハンマーの気絶+5%' : ''].filter(Boolean).join('・');
+  const sup = n > 1 ? tsum(hs, 'support') : 0, stun = tmax(hs, 'stun');
+  const bonus = [sup ? `援護射撃+${Math.round(sup*100)}%` : '', stun ? `成功率+${Math.round(stun*100)}%` : ''].filter(Boolean).join('・');
   h += `<div class="sub">火力合計 ${Math.round(partyPower(hs, meal))}${n > 1 ? `（${n}人パーティ：合計×${(1-.1*(n-1)).toFixed(1)}）` : ''}${bonus ? ` ／ ${bonus}` : ''}${meal !== 'none' ? ` ／ ${ic(MEALS[meal].icon)}${MEALS[meal].name}を持たせます` : ''}</div>
     <button class="btn" style="width:100%;margin-top:8px" data-act="close">やめる</button>`;
   openModal(h);
@@ -762,6 +841,18 @@ function wtModal(i) {
     `<div class="card row">${ic(w.icon, 32)}<div class="grow">${w.name}${h.wt===k?' <span class="tag gold">装備中</span>':''}<div class="sub">${w.d}</div></div>
      <button class="btn pri" data-act="wt" data-i="${i}" data-id="${k}" ${h.wt===k?'disabled':''}>持つ</button></div>`).join('') +
     `<button class="btn" style="width:100%" data-act="close">やめる</button>`);
+}
+function armorModal(i) {
+  const h = S.hunters[i];
+  const rows = MONS.filter(m => unlocked(m) || h.arm[m.id]).map(m => {
+    const A = ARMORS[m.id], l = h.arm[m.id] || 0, c = l < 3 ? armorCost(m.id, l) : null, eq = h.ar === m.id;
+    return `<div class="card"><div class="row">${monIcon(m.id, 32)}<div class="grow">${m.wpre}シリーズ ${l ? `<span class="tag">Lv${l}</span>` : ''}${eq ? '<span class="tag gold">装備中</span>' : ''}
+      <div class="sub">スキル「${A.skill}」 ${l ? A.d(l) : ''}${l < 3 ? `${l ? ' → ' : ''}<span class="good">${A.d(l+1)}</span>` : ''}</div>
+      ${c ? `<div class="small"><span class="${S.zeny>=c.zeny?'good':'bad'}">${zny(c.zeny)}</span> ${needHtml(c)}</div>` : ''}</div></div>
+      <div class="row" style="margin-top:4px">${c ? `<button class="btn pri grow" data-act="armor" data-i="${i}" data-id="${m.id}" ${canPay(c)?'':'disabled'}>${l ? '強化' : '作る'}</button>` : ''}
+      ${l ? `<button class="btn grow" data-act="armEq" data-i="${i}" data-id="${eq ? '' : m.id}">${eq ? '外す' : '装備する'}</button>` : ''}</div></div>`;
+  }).join('');
+  openModal(`<h3>${h.name}の防具</h3><div class="sub">いま：${armorName(h)}${h.ar ? `（${ARMORS[h.ar].skill}：${ARMORS[h.ar].d(h.arm[h.ar])}）` : ''}</div>${rows}<button class="btn" style="width:100%" data-act="close">とじる</button>`);
 }
 // 風景・地図のタップ
 function sceneTap(hit) {
@@ -830,12 +921,23 @@ const actions = {
   },
   quest(el) {
     const q = S.board?.quests[+el.dataset.i]; if (!q || !questReady(q)) return;
-    questDo(q);
+    const rep = newReport(); questDo(q, rep);
     toast(`${ic('scroll')} クエスト達成！ ${rewardText(q)}`, true); Sound.sfx('quest');
+    announceLive(rep);
     if (Object.keys(q.reward).some(k => ITEMS[k].rare) && navigator.vibrate) navigator.vibrate([60,40,120]);
   },
   forge(el) { const h = S.hunters[+el.dataset.i], c = forgeCost(h); if (!canPay(c)) return; pay(c); h.wp++; toast(`${ic('anvil')} ${h.name}の${wname(h)}が+${h.wp}に！`, true); Sound.sfx('forge'); if (navigator.vibrate) navigator.vibrate(40); },
   wtModal(el) { wtModal(+el.dataset.i); return false; },
+  armorModal(el) { armorModal(+el.dataset.i); return false; },
+  armor(el) {
+    const i = +el.dataset.i, h = S.hunters[i], id = el.dataset.id, l = h?.arm[id] || 0;
+    if (!h || !ARMORS[id] || l >= 3) return false;
+    const c = armorCost(id, l); if (!canPay(c)) return false;
+    pay(c); h.arm[id] = l + 1; if (!h.ar || l === 0) h.ar = id;
+    toast(`${ic('armor')} ${h.name}の${mon(id).wpre}シリーズが${l ? 'Lv' + (l+1) + 'に！' : '完成！'}「${ARMORS[id].skill}」`, true); Sound.sfx('forge');
+    save(); render(); armorModal(i); return false;
+  },
+  armEq(el) { const i = +el.dataset.i, h = S.hunters[i]; h.ar = el.dataset.id && h.arm[el.dataset.id] ? el.dataset.id : null; save(); render(); armorModal(i); return false; },
   wt(el) { const h = S.hunters[+el.dataset.i]; if (!h || !WEAPONS[el.dataset.id]) return; h.wt = el.dataset.id; closeModal(); toast(`${ic(W(h).icon)} ${h.name}は${W(h).name}に持ち替えた`); },
   up(el) {
     const u = UPS.find(x => x.id === el.dataset.id), l = S.up[u.id]; if (!u || l >= u.max) return;
@@ -874,7 +976,7 @@ const actions = {
   import() {
     try {
       const o = normalize(JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))));
-      o.lastSeen = now(); S = o; save(); toast('読み込みました', true);
+      o.lastSeen = now(); S = o; if (!S.seenUnlock) S.seenUnlock = MONS.filter(unlocked).map(m => m.id); save(); toast('読み込みました', true);
     } catch(e) { toast('読み込み失敗：文字列を確認してください'); return false; }
   },
   reset() { if (confirm('本当に最初からやり直しますか？')) { S = fresh(); ensureBoard(); save(); tab = 'village'; } },
@@ -888,11 +990,13 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('input', e => { if (e.target.id === 'vol') Sound.set('vol', +e.target.value); });
-window.Game = {get S() { return S; }, MONS, CROPS, NODES, JOBS, growMs, unlocked, sceneTap, nodeRegen, autoNode};
+window.Game = {get S() { return S; }, temperedAt, MONS, CROPS, NODES, JOBS, growMs, unlocked, sceneTap, nodeRegen, autoNode};
 
 // ================= 起動 =================
 document.querySelectorAll('[data-ic]').forEach(el => el.outerHTML = ic(el.dataset.ic, +el.dataset.size || 20));
 S = load();
+// 旧セーブ: 既に開いている狩り場は「お知らせ済み」にする
+if (!S.seenUnlock) S.seenUnlock = MONS.filter(unlocked).map(m => m.id);
 catchUp();
 if (bootMsg) toast(bootMsg);
 setInterval(() => {

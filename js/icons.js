@@ -815,6 +815,58 @@ add('clock', {w: '#f6efd8', W: '#b8b0a0', r: '#c8452e'}, [
   '................',
   '................']);
 
+add('mark', {r: '#c8452e', R: '#8a2420', y: '#ffd65a', Y: '#c08a1a', w: '#fff8c8'}, [   // 歴戦の証
+  '................',
+  '...kkk....kkk...',
+  '...krRk..kRrk...',
+  '....krRkkRrk....',
+  '.....krRRrk.....',
+  '.....kkkkkk.....',
+  '....kyyyyyyk....',
+  '...kywwyyyyYk...',
+  '...kywyykyyYk...',
+  '...kyyykykyYk...',
+  '...kyyyykyyYk...',
+  '...kYyyyyyYYk...',
+  '....kYYYYYYk....',
+  '.....kkkkkk.....',
+  '................',
+  '................']);
+add('armor', {i: '#9a9aae', I: '#5a5a6e', l: '#d8e0ec', b: '#7a4a2a'}, [   // 防具
+  '................',
+  '................',
+  '...kkk....kkk...',
+  '..kliikkkkiiIk..',
+  '.kliiiillliiIIk.',
+  '.kliiiiiiiiiIIk.',
+  '.kkkliiiiiiIkkk.',
+  '...kliiiiiiIk...',
+  '...kliiiiiiIk...',
+  '...kbbbbbbbbk...',
+  '...kliiiiiiIk...',
+  '...kliiiiiIIk...',
+  '....kkIIIIkk....',
+  '......kkkk......',
+  '................',
+  '................']);
+add('hr', {r: '#c8452e', R: '#8a2420', y: '#ffd65a', Y: '#c08a1a'}, [   // ハンターランク
+  '................',
+  '....kkkkkkkk....',
+  '...kyyyyyyyyk...',
+  '...kyrrrrrrYk...',
+  '...kyrrRrrrYk...',
+  '...kyrRRRrrYk...',
+  '...kyrrRrrrYk...',
+  '...kyrrrrrrYk...',
+  '...kyYrrrrYYk...',
+  '....kyYrrYYk....',
+  '.....kyYYYk.....',
+  '......kYYk......',
+  '.......kk.......',
+  '................',
+  '................',
+  '................']);
+
 // <img> 用。キャッシュつき
 const urls = {};
 function iconURL(name) { return urls[name] || (urls[name] = Sprites.sprite(SPR[name] ? name : 'lock', 1).toDataURL()); }

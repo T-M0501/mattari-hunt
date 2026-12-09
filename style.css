@@ -60,3 +60,8 @@ input[type=range]{accent-color:var(--acc)}
 @keyframes floaty{to{transform:translate(-50%,-36px);opacity:0}}
 .qc{display:inline-block;font-size:22px;color:#2a1505;background:var(--acc);padding:2px 14px;border:3px solid #0c0a07;animation:pop .35s steps(3)}
 .qc.ng{background:#8a8a9a}
+.hrb{color:var(--ink);font-size:13px;margin-right:6px}
+.tmpbox{margin-top:6px;padding:4px 6px;background:#3a1810;border:2px solid #c8452e}
+.tmpcard{outline:2px solid #c8452e}
+.tmptag{display:inline-block;background:#c8452e;color:#fff;font-size:12px;padding:0 5px}
+.tmptag.big{font-size:15px;margin-top:6px;padding:1px 10px}
