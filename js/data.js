@@ -21,28 +21,36 @@ const ENGINEER_BONUS = .15;   // エンジニア1体ごとに部隊の戦闘力+
 const SQUAD_MAX = 3;
 
 // ---------- 惑星と資源 ----------
+// res: [鉱石, 生物資源, 討伐素材, 希少石, 探査で見つかる鉱石, 種, 作物]
 const PLANETS = [
-  {name:'アステラ', d:'緑と海の母星。基地がある。', res:['iron','biomass','shell','verdite']},
-  {name:'サブル', d:'砂に覆われた小さな衛星。', res:['silicon','spore','sandshell','amber']},
-  {name:'グラシエ', d:'ひび割れた氷に覆われた惑星。', res:['cryo','algae','frostgland','permafrost']},
-  {name:'イグナ', d:'溶岩の川が流れる火山惑星。', res:['titanium','thermo','magmacore','crimson']},
-  {name:'ゾルダ', d:'環をもつガス惑星。浮遊基地から採取する。', res:['he3','plankton','stormwing','stormgem']},
-  {name:'オルディア', d:'古代文明の遺跡が光る星。', res:['alloy','lumen','relicpart','ancientcore']},
+  {name:'アステラ', d:'緑と海の母星。基地がある。', res:['iron','biomass','shell','verdite','copper','wheatseed','wheat']},
+  {name:'サブル', d:'砂に覆われた小さな衛星。', res:['silicon','spore','sandshell','amber','quartz','cactseed','cactus']},
+  {name:'グラシエ', d:'ひび割れた氷に覆われた惑星。', res:['cryo','algae','frostgland','permafrost','cobalt','berryseed','berry']},
+  {name:'イグナ', d:'溶岩の川が流れる火山惑星。', res:['titanium','thermo','magmacore','crimson','obsidian','pepperseed','pepper']},
+  {name:'ゾルダ', d:'環をもつガス惑星。浮遊基地から採取する。', res:['he3','plankton','stormwing','stormgem','xenon','cottonseed','cotton']},
+  {name:'オルディア', d:'古代文明の遺跡が光る星。', res:['alloy','lumen','relicpart','ancientcore','orichalc','starseed','starfruit']},
 ];
-// 資源: kind=ore/bio/core/gem（アイコンの形）、c=色
+// 資源: kind=ore/bio/core/gem/seed/crop（アイコンの形）、c=色
 const ITEMS = {
   iron:{name:'鉄鉱石', kind:'ore', c:'#9aa4b4'}, biomass:{name:'バイオマス', kind:'bio', c:'#6cc46a'}, shell:{name:'甲殻片', kind:'core', c:'#a08060'}, verdite:{name:'翠晶石', kind:'gem', c:'#4ee08a'},
+  copper:{name:'銅鉱石', kind:'ore', c:'#e08a50'}, wheatseed:{name:'光麦の種', kind:'seed', c:'#e8d070'}, wheat:{name:'光麦', kind:'crop', c:'#f0d860'},
   silicon:{name:'珪砂結晶', kind:'ore', c:'#e0c890'}, spore:{name:'耐乾胞子', kind:'bio', c:'#d0a050'}, sandshell:{name:'砂殻片', kind:'core', c:'#c89850'}, amber:{name:'砂漠琥珀', kind:'gem', c:'#ffb040'},
+  quartz:{name:'砂晶石英', kind:'ore', c:'#f4ecdc'}, cactseed:{name:'蜜サボテンの種', kind:'seed', c:'#a0d060'}, cactus:{name:'蜜サボテン', kind:'crop', c:'#70c070'},
   cryo:{name:'氷晶核', kind:'ore', c:'#a8e0ff'}, algae:{name:'氷藻', kind:'bio', c:'#60c8c0'}, frostgland:{name:'冷却腺', kind:'core', c:'#80a8e0'}, permafrost:{name:'永久氷晶', kind:'gem', c:'#e0f4ff'},
+  cobalt:{name:'青コバルト', kind:'ore', c:'#5078e8'}, berryseed:{name:'霜ベリーの種', kind:'seed', c:'#b0c8f0'}, berry:{name:'霜ベリー', kind:'crop', c:'#7090ff'},
   titanium:{name:'チタン鉱', kind:'ore', c:'#c0b0c8'}, thermo:{name:'熱水菌', kind:'bio', c:'#ff9050'}, magmacore:{name:'溶岩核', kind:'core', c:'#ff6030'}, crimson:{name:'紅蓮石', kind:'gem', c:'#ff3050'},
+  obsidian:{name:'黒曜鉱', kind:'ore', c:'#605070'}, pepperseed:{name:'火焔草の種', kind:'seed', c:'#e07040'}, pepper:{name:'火焔草', kind:'crop', c:'#ff5030'},
   he3:{name:'ヘリウム3', kind:'ore', c:'#ffd890'}, plankton:{name:'浮遊プランクトン', kind:'bio', c:'#e0b080'}, stormwing:{name:'嵐翼膜', kind:'core', c:'#c0a0ff'}, stormgem:{name:'雷雲晶', kind:'gem', c:'#ffe040'},
+  xenon:{name:'キセノン氷', kind:'ore', c:'#a0f0e0'}, cottonseed:{name:'雲綿の種', kind:'seed', c:'#f0e8f8'}, cotton:{name:'雲綿花', kind:'crop', c:'#f8f0ff'},
   alloy:{name:'古代合金', kind:'ore', c:'#b090e0'}, lumen:{name:'発光樹液', kind:'bio', c:'#a0ffe0'}, relicpart:{name:'守護機の部品', kind:'core', c:'#9070c0'}, ancientcore:{name:'古代コア', kind:'gem', c:'#e060ff'},
+  orichalc:{name:'星鋼', kind:'ore', c:'#ffd0f0'}, starseed:{name:'星樹の種', kind:'seed', c:'#c0a0ff'}, starfruit:{name:'星樹の実', kind:'crop', c:'#e080ff'},
   data:{name:'解析データ', kind:'data', c:'#5ee0ff'},
 };
 PLANETS.forEach((p, i) => p.res.forEach((k, j) => {
   ITEMS[k].planet = i; ITEMS[k].rare = j === 3;
-  ITEMS[k].val = Math.round([3, 3, 8, 80][j] * Math.pow(3, i));   // 売値（クレジット）。遠い星ほど高く売れる
+  ITEMS[k].val = Math.round([3, 3, 8, 80, 6, 4, 10][j] * Math.pow(3, i));   // 売値（クレジット）。遠い星ほど高く売れる
 }));
+PLANETS.forEach((p, i) => { ITEMS[p.res[6]].xp = Math.round(20 * Math.pow(2.7, i)); ITEMS[p.res[5]].grows = p.res[6]; });   // 作物＝ユニットの燃料（経験値）
 ITEMS.data.val = 0;
 
 // ---------- 敵 ----------
@@ -62,49 +70,61 @@ const ENEMIES = {
   b5:{name:'古代守護機', img:'guardian', type:'boss', d:'星の遺跡を守り続ける古代の機械。最後の守護者。'},
 };
 
-// ---------- 任務の場所（惑星ごとに5か所） ----------
-// type: mine=採掘 bio=採取 scan=探査 fight=討伐 boss=守護個体
+// ---------- 任務の場所（惑星ごとに8か所。探査が進むと見つかる） ----------
+// type: mine=採掘 bio=採取 seed=種集め（この3つは「常駐」：帰ってこずに時間で1個ずつ集める）
+//       scan=探査 ruin=遺跡調査 fight=討伐 boss=守護個体（この4つは「任務」：行って帰ってくる）
+// need: 見つかるのに必要な探査率(%)
 const SITE_NAMES = {
   mine: ['鉄鉱床','珪砂の砂丘','氷晶の断層','チタン鉱脈','ヘリウム雲層','合金の地層'],
+  mine2: ['銅の露頭','石英の洞窟','コバルトの氷壁','黒曜の溶岩床','キセノンの氷雲','星鋼の鉱脈'],
   bio:  ['原生林','オアシス跡','氷藻の湖','熱水の泉','漂う胞子雲','光る樹海'],
+  seed: ['光麦の草原','サボテン群生地','霜ベリーの谷','火焔草の斜面','雲綿の浮島','星樹の森'],
   scan: ['未踏の高原','砂に埋もれた遺構','氷の大峡谷','火口の縁','嵐の目','中央遺跡'],
+  ruin: ['古い観測塔','砂の神殿','氷に閉ざされた船','溶岩の祭壇','漂流する遺跡','守護機の工廠'],
 };
 const SITES = {};
 const DUR = [30, 90, 240, 600, 1200, 2400];   // 惑星ごとの基本所要秒
+const STATION_TYPES = {mine:1, bio:1, seed:1};
 PLANETS.forEach((p, i) => {
-  const f = Math.pow(1.9, i), [ore, bio, core, gem] = p.res, d = DUR[i];
-  const add = (id, o) => SITES[id] = {id, planet:i, xp:Math.round(4 * Math.pow(2.4, i)), ...o};
+  const f = Math.pow(1.9, i), [ore, bio, core, gem, ore2, seed] = p.res, d = DUR[i];
+  const add = (id, o) => SITES[id] = {id, planet:i, need:0, xp:Math.round(4 * Math.pow(2.4, i)), station:!!STATION_TYPES[o.type], ...o};
   add(`p${i}mine`, {type:'mine', stat:'mine', name:SITE_NAMES.mine[i], req:Math.round(6*f), dur:d, out:{[ore]:3}, rare:gem});
   add(`p${i}bio`,  {type:'bio', stat:'bio', name:SITE_NAMES.bio[i], req:Math.round(6*f), dur:Math.round(d*1.1), out:{[bio]:3}, rare:gem});
   add(`p${i}scan`, {type:'scan', stat:'scan', name:SITE_NAMES.scan[i], req:Math.round(6*f), dur:Math.round(d*1.3), out:{data:2*(i+1)}, rare:gem, prog:100 / (10 + 6*i)});
   add(`p${i}fight`,{type:'fight', stat:'combat', enemy:'e'+i, name:ENEMIES['e'+i].name+'の討伐', req:Math.round((i ? 8 : 6)*f), dur:Math.round(d*1.5), out:{[core]:2}, cr:Math.round(30*Math.pow(3, i)), rare:gem});
-  add(`p${i}boss`, {type:'boss', stat:'combat', enemy:'b'+i, name:ENEMIES['b'+i].name+'（守護個体）', req:Math.round(18*f), dur:Math.round(d*2), out:{[core]:5, [gem]:1}, cr:Math.round(120*Math.pow(3, i)), rare:gem});
+  add(`p${i}mine2`,{type:'mine', stat:'mine', need:25, name:SITE_NAMES.mine2[i], req:Math.round(8*f), dur:Math.round(d*1.2), out:{[ore2]:2}, rare:gem});
+  add(`p${i}seed`, {type:'seed', stat:'bio', need:50, name:SITE_NAMES.seed[i], req:Math.round(8*f), dur:Math.round(d*1.5), out:{[seed]:1}, rare:gem});
+  add(`p${i}ruin`, {type:'ruin', stat:'scan', need:75, name:SITE_NAMES.ruin[i], req:Math.round(10*f), dur:Math.round(d*2), out:{data:4*(i+1), [core]:1}, rare:gem});
+  add(`p${i}boss`, {type:'boss', stat:'combat', enemy:'b'+i, need:100, name:ENEMIES['b'+i].name+'（守護個体）', req:Math.round(18*f), dur:Math.round(d*2), out:{[core]:5, [gem]:1}, cr:Math.round(120*Math.pow(3, i)), rare:gem});
 });
-const TYPE_NAMES = {mine:'採掘', bio:'採取', scan:'探査', fight:'討伐', boss:'守護個体'};
-const RARE_RATE = {mine:.04, bio:.04, scan:.06, fight:.08, boss:0}, PITY = 25, GREAT_RATE = .08;
+const STATION_SLOW = 2.5;   // 常駐は、同じ時間で任務の 1/2.5 の量を集める（そのかわり帰ってこない）
+const TYPE_NAMES = {mine:'採掘', bio:'採取', seed:'種集め', scan:'探査', ruin:'遺跡調査', fight:'討伐', boss:'守護個体'};
+const RARE_RATE = {mine:.012, bio:.012, seed:.03, scan:.06, ruin:.25, fight:.08, boss:0}, GREAT_RATE = .08;
+const PITY = 25, STATION_PITY = 150;   // この回数（常駐は個数）出なければ希少石が確定
 
 // ---------- 施設・研究 ----------
-// 管制塔: 同時に任務へ出せるユニット数 = 2 + Lv
-const TOWER_MAX = 8;
+// 管制塔: 同時に動かせるユニット数 = 3 + Lv
+const SLOT_BASE = 3, TOWER_MAX = 9;
 const towerCost = l => {
-  const p = Math.min(5, Math.floor(l * .75)), [ore, bio] = PLANETS[p].res;
+  const p = Math.min(5, Math.floor(l * .7)), [ore, bio] = PLANETS[p].res;
   return {cr: Math.round(250 * Math.pow(2.2, l)), need: {[ore]: 15 + 15 * l, [bio]: 8 + 8 * l}};
 };
 // 研究（解析データ＋クレジット）。lv ごとの費用
 const RESEARCH = [
-  {id:'loop', n:'自動反復', max:1, cost:[{data:6, cr:200}], d:['帰還したユニットが、報告を自動で済ませて同じ任務に再出発する（任務ごとに切替可）']},
-  {id:'speed', n:'推進系の改良', max:3, cost:[{data:15, cr:400}, {data:180, cr:3000}, {data:750, cr:20000}], d:['所要時間 -10%','所要時間 -19%','所要時間 -27%']},
+  {id:'loop', n:'自動反復', max:1, cost:[{data:6, cr:200}], d:['探査・遺跡調査・討伐から帰ったユニットが、報告を自動で済ませて同じ任務に再出発する（任務ごとに切替可）']},
+  {id:'farm', n:'自動農場', max:1, cost:[{data:15, cr:600}], d:['実った作物を自動で収穫し、同じ種を植え直す']},
+  {id:'speed', n:'推進系の改良', max:3, cost:[{data:15, cr:400}, {data:180, cr:3000}, {data:750, cr:20000}], d:['所要時間 -10%（常駐は収集ペース +11%）','所要時間 -19%','所要時間 -27%']},
   {id:'cargo', n:'積載系の改良', max:3, cost:[{data:15, cr:400}, {data:180, cr:3000}, {data:750, cr:20000}], d:['収穫量 +15%','収穫量 +30%','収穫量 +45%']},
   {id:'sensor', n:'解析アルゴリズム', max:2, cost:[{data:25, cr:800}, {data:360, cr:8000}], d:['探査の進み +50%','探査の進み +100%']},
   {id:'offline', n:'長期稼働プログラム', max:3, cost:[{data:20, cr:500}, {data:270, cr:5000}, {data:1000, cr:30000}], d:['放置の上限 4時間','放置の上限 8時間','放置の上限 12時間']},
-  {id:'ai', n:'AI管制', max:1, cost:[{data:60, cr:2500}], d:['手の空いたユニットに、能力が一番合う任務を自動で割り当てる（守護個体は除く。任務中のユニットを「呼び戻す」とAIの対象外になる）']},
+  {id:'ai', n:'AI管制', max:1, cost:[{data:60, cr:2500}], d:['手の空いたユニットに、能力が一番合う仕事を自動で割り当てる。常駐先も時々見直す（守護個体は除く。「呼び戻す」とAIの対象外になる）']},
   {id:'trade', n:'自動交易', max:2, cost:[{data:40, cr:1500}, {data:600, cr:15000}], d:['10分ごとに余った資源を自動で売る','売値 ×1.3']},
   {id:'tactics', n:'戦術データリンク', max:2, cost:[{data:80, cr:3000}, {data:900, cr:25000}], d:['部隊の戦闘力 +15%','部隊の戦闘力 +30%']},
 ];
-// ユニット製造: tier の惑星の鉱石・生物資源。持っている数が多いほど高くなる
+// ユニット製造: tier の惑星の鉱石・生物資源。持っている数が多いほど高くなる（最初の3体を超えた分から）
 const buildCost = (model, owned) => {
-  const t = MODELS[model].tier, [ore, bio] = PLANETS[t].res, k = Math.pow(1.45, owned);
-  return {cr: Math.round(150 * Math.pow(2.5, t) * k), need: {[ore]: Math.round(10 * k), [bio]: Math.round(8 * k)}};
+  const t = MODELS[model].tier, [ore, bio] = PLANETS[t].res, k = Math.pow(1.4, Math.max(0, owned - 3));
+  return {cr: Math.round(100 * Math.pow(2.5, t) * k), need: {[ore]: Math.round(6 * k), [bio]: Math.round(5 * k)}};
 };
 // 改修（ランク）: 能力 +40%/ランク。素材はランクに応じた惑星のもの
 const RANK_MAX = 10;
@@ -116,7 +136,19 @@ const rankCost = r => {
 };
 const LV_MAX = 40;
 const needXp = lv => Math.round(10 * Math.pow(1.28, lv - 1));
+// モジュール（装備）: 1つの能力を上げる。Mk は素材の惑星。改修5で3つ目の枠
+const MOD_TYPES = {
+  drill:{n:'ドリルビット', stat:'mine'}, arm:{n:'採取アーム', stat:'bio'}, sensor:{n:'センサー', stat:'scan'},
+  weapon:{n:'武装', stat:'combat'}, thruster:{n:'スラスター', stat:'speed'}, container:{n:'拡張コンテナ', stat:'cargo'},
+};
+const modValue = tier => Math.round(4 * Math.pow(1.9, tier));
+const modCost = tier => { const [, , core, , ore2] = PLANETS[tier].res; return {cr: Math.round(150 * Math.pow(3, tier)), need: {[ore2]: 8 + 2 * tier, [core]: 3}}; };
+const modSlots = u => u.rank >= 5 ? 3 : 2;
+// 農場: 種を植えると時間で作物が実る。区画は増やせる
+const FARM_START = 2, FARM_MAX = 8;
+const GROW_MIN = [3, 8, 20, 45, 90, 150];   // 種の惑星ごとの育つ時間（分）
+const farmCost = n => { const p = Math.min(5, Math.floor((n - FARM_START) * .8)); return {cr: Math.round(300 * Math.pow(2.2, n - FARM_START)), need: {[PLANETS[p].res[1]]: 15 + 10 * (n - FARM_START)}}; };
 
-return {STATS, MODELS, ENEMY_TYPES, MATCH, ENGINEER_BONUS, SQUAD_MAX, PLANETS, ITEMS, ENEMIES, SITES, TYPE_NAMES, RARE_RATE, PITY, GREAT_RATE,
-  TOWER_MAX, towerCost, RESEARCH, buildCost, RANK_MAX, rankCost, LV_MAX, needXp};
+return {STATS, MODELS, ENEMY_TYPES, MATCH, ENGINEER_BONUS, SQUAD_MAX, PLANETS, ITEMS, ENEMIES, SITES, STATION_SLOW, TYPE_NAMES, RARE_RATE, PITY, STATION_PITY, GREAT_RATE,
+  SLOT_BASE, TOWER_MAX, towerCost, RESEARCH, buildCost, RANK_MAX, rankCost, LV_MAX, needXp, MOD_TYPES, modValue, modCost, modSlots, FARM_START, FARM_MAX, GROW_MIN, farmCost};
 })();

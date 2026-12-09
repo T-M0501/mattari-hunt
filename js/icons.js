@@ -14,6 +14,12 @@ const SHAPES = {
     <path d="M8 8 C10 6 13 6 15 8" stroke="${shade(c,1.4)}" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="13" cy="13" r="2.6" fill="${shade(c,1.3)}"/>`,
   gem: c => `<path d="M12 2 L20 9 L12 22 L4 9 Z" fill="${shade(c,.8)}" stroke="${D}" stroke-width="1.5" stroke-linejoin="round"/>
     <path d="M4 9 L20 9 M12 2 L9 9 L12 22 L15 9 Z" stroke="${D}" stroke-width=".7" fill="none" opacity=".6"/><path d="M12 2 L9 9 L4 9 Z" fill="${shade(c,1.5)}" opacity=".85"/>`,
+  seed: c => `<ellipse cx="9" cy="14" rx="4" ry="5.5" transform="rotate(-25 9 14)" fill="${shade(c,.8)}" stroke="${D}" stroke-width="1.4"/>
+    <ellipse cx="15.5" cy="11" rx="3.6" ry="5" transform="rotate(20 15.5 11)" fill="${shade(c,1)}" stroke="${D}" stroke-width="1.4"/>
+    <path d="M15 7.5 q1.5 2 .6 5" stroke="${shade(c,1.5)}" stroke-width="1.1" fill="none" stroke-linecap="round"/>`,
+  crop: c => `<circle cx="12" cy="14" r="7" fill="${shade(c,.85)}" stroke="${D}" stroke-width="1.5"/>
+    <path d="M12 7 C12 4 14 3 16 3 C16 5 14 7 12 7 Z" fill="#6cc46a" stroke="${D}" stroke-width="1.1"/>
+    <ellipse cx="9.5" cy="11.5" rx="2" ry="1.4" fill="${shade(c,1.5)}" opacity=".8"/>`,
   data: c => `<rect x="5" y="5" width="14" height="14" rx="2" fill="#123048" stroke="${c}" stroke-width="1.5"/>
     <path d="M9 2v3M12 2v3M15 2v3M9 19v3M12 19v3M15 19v3M2 9h3M2 12h3M2 15h3M19 9h3M19 12h3M19 15h3" stroke="${c}" stroke-width="1.3"/><rect x="9" y="9" width="6" height="6" fill="${c}" opacity=".85"/>`,
   cr: () => `<path d="M12 2 L21 7 L21 17 L12 22 L3 17 L3 7 Z" fill="#e8b84a" stroke="${D}" stroke-width="1.5"/>
@@ -41,6 +47,11 @@ const LINE = {
   planet: '<circle cx="12" cy="12" r="6"/><path d="M3 15c3 2 15-2 18-7"/>',
   trade: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
+  farm: '<path d="M12 21V11M12 11c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
+  chip: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  fuel: '<path d="M6 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16zM6 11h10M16 8l3 3v7a1.5 1.5 0 0 0 3 0V9l-3-3"/>',
+  pick: '<path d="M4 20l9-9M14 4c3 0 6 2 7 5-3-1-6-1-9 1M14 4c-1 3-1 6 1 9"/>',
+  again: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
 };
 const svg = (inner, size, cls = '', extra = '') => `<svg class="ic ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" ${extra}>${inner}</svg>`;
 const ICONS = {
