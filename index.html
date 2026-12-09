@@ -13,20 +13,22 @@
 </head>
 <body>
 <header>
-  <div class="title">🏕️ まったり狩猟村</div>
+  <div class="title"><i data-ic="helm"></i> まったり狩猟村</div>
   <div class="zeny" id="zeny">💰 0</div>
 </header>
 <main id="view"></main>
 <nav id="tabs">
-  <button data-tab="village">🌾<span>村</span><b id="badgeV" hidden></b></button>
-  <button data-tab="hunt">🗡️<span>狩猟</span><b id="badge" hidden></b></button>
-  <button data-tab="forge">🔨<span>工房</span></button>
-  <button data-tab="dex">📖<span>図鑑</span></button>
-  <button data-tab="set">⚙️<span>設定</span></button>
+  <button data-tab="village"><i data-ic="house"></i><span>村</span><b id="badgeV" hidden></b></button>
+  <button data-tab="hunt"><i data-ic="map"></i><span>狩猟</span><b id="badge" hidden></b></button>
+  <button data-tab="forge"><i data-ic="anvil"></i><span>加工屋</span></button>
+  <button data-tab="fac"><i data-ic="bell"></i><span>村人・施設</span></button>
+  <button data-tab="dex"><i data-ic="book"></i><span>図鑑</span></button>
+  <button data-tab="set"><i data-ic="gear"></i><span>設定</span></button>
 </nav>
 <div id="toasts"></div>
 <div id="modal" hidden><div class="sheet" id="sheet"></div></div>
 <script src="js/sprites.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/scenes.js"></script>
 <script src="js/game.js"></script>

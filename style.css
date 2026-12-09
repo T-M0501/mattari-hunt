@@ -2,13 +2,14 @@
 :root{--bg:#23291c;--ink:#f4ecd6;--sub:#b9b294;--acc:#f7b955;--ok:#9cdc5a;--ng:#ef7a5a;--rare:#c99bff;--ui:#3b3a2a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'DotGothic16',system-ui,sans-serif;font-size:16px;line-height:1.35}
+img.ic{vertical-align:-3px;margin-right:1px}
 img.px,canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#15120d;border-bottom:4px solid #0c0a07}
 .title{font-size:17px}.zeny{color:var(--acc);font-variant-numeric:tabular-nums}
 main{padding:10px 10px 96px;max-width:580px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#15120d;border-top:4px solid #0c0a07;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;position:relative;background:none;border:0;color:var(--sub);padding:7px 0 5px;font:inherit;font-size:20px;display:flex;flex-direction:column;align-items:center;gap:1px}
-nav button span{font-size:12px}nav button.on{color:var(--acc)}
+nav button span{font-size:11px;white-space:nowrap}nav button img.ic{opacity:.6;margin:0}nav button.on img.ic{opacity:1}nav button.on{color:var(--acc)}
 nav button.on::after{content:'';position:absolute;top:0;left:30%;right:30%;height:3px;background:var(--acc)}
 nav b{position:absolute;top:2px;right:20%;background:var(--ng);color:#fff;font-size:11px;min-width:18px;padding:0 4px;font-weight:normal}
 h2{font-size:15px;color:var(--acc);margin:16px 2px 6px;font-weight:normal}
@@ -57,3 +58,5 @@ input[type=range]{accent-color:var(--acc)}
 .sv small{font-size:11px;color:var(--sub)}
 .floaty{position:absolute;z-index:35;transform:translateX(-50%);pointer-events:none;font-size:15px;color:#fff;text-shadow:0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;animation:floaty 1.2s steps(8) forwards}
 @keyframes floaty{to{transform:translate(-50%,-36px);opacity:0}}
+.qc{display:inline-block;font-size:22px;color:#2a1505;background:var(--acc);padding:2px 14px;border:3px solid #0c0a07;animation:pop .35s steps(3)}
+.qc.ng{background:#8a8a9a}

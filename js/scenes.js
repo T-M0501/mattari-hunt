@@ -99,7 +99,7 @@ function drawVillage(x, S, now, f) {
   const idx = {rock: 0, tree: 0, forage: 0};
   (S.nodes || []).forEach((n, i) => {
     const [nx, ny] = NODE_POS[n.type][idx[n.type]++] || [0, 0];
-    const g = Game.NODES[n.type].regen * 1000, k = Math.min(1, (now - n.at) / g), ready = k >= 1;
+    const auto = Game.autoNode(n.type), g = Game.nodeRegen(n), k = auto ? 1 : Math.min(1, (now - n.at) / g), ready = k >= 1;   // 村人が働く所は常に採れる見た目
     if (n.type === 'tree') {
       if (ready) part(x, 'village', 64, 96, 32, 32, nx, ny - 14 + (f % 30 === 0 ? -1 : 0));
       else part(x, 'village', 96, 128, 16, 16, nx + 8, ny + 2);
@@ -111,7 +111,7 @@ function drawVillage(x, S, now, f) {
       hv.push({x: nx, y: ny, w: 16, h: 16, act: 'node', i});
       if (!ready) bar1(x, nx + 2, ny + 15, k);
     }
-    if (ready && !S.up.gather && f % 40 < 6) { x.globalAlpha = .8; spr(x, 'spark', nx + (n.type === 'tree' ? 8 : 0), ny - (n.type === 'tree' ? 12 : 2)); x.globalAlpha = 1; }
+    if (ready && !Game.autoNode(n.type) && f % 40 < 6) { x.globalAlpha = .8; spr(x, 'spark', nx + (n.type === 'tree' ? 8 : 0), ny - (n.type === 'tree' ? 12 : 2)); x.globalAlpha = 1; }
   });
   S.plots.forEach((p, i) => {
     const {x: px, y: py} = L.plots[i];
@@ -120,9 +120,10 @@ function drawVillage(x, S, now, f) {
     const c = cropSprite(p, now);
     if (c.half) { x.save(); x.beginPath(); x.rect(px, py + 5, T, 11); x.clip(); spr(x, c.name, px, py + 3); x.restore(); }
     else spr(x, c.name, px, py - (c.ready ? (f % 8 < 4 ? 1 : 0) : 0));
-    if (c.ready && !S.up.auto) { x.globalAlpha = (f % 6) / 6; spr(x, 'spark', px, py - 2); x.globalAlpha = 1; }
+    if (c.ready && !S.jobs.farm) { x.globalAlpha = (f % 6) / 6; spr(x, 'spark', px, py - 2); x.globalAlpha = 1; }
     if (!c.ready) bar1(x, px + 2, py + 15, Math.min(1, (now - p.at) / Game.growMs(p.crop)));
   });
+  drawVillagers(x, S, L, f, hv);
   // ぶた（村のペット）
   pig.t++;
   if (Math.hypot(pig.tx - pig.x, pig.ty - pig.y) < 1) { if (pig.t % 60 === 0) { pig.tx = 8 + Math.random() * 80; pig.ty = 96 + Math.random() * 24; } }
@@ -141,6 +142,53 @@ function drawVillage(x, S, now, f) {
     hv.push({x: hx - 2, y: hy - 12, w: 20, h: 28, act: o.h.done ? 'claim' : 'dispatch', i: o.i});
   });
   hits.village = hv;
+}
+
+// 村人（雇った仕事ごとに持ち場で働く）。狩人の絵を色替えして使う
+const VSHEET = {};
+function villSheet(base, hue, sat) {
+  const key = base + hue + sat;
+  if (VSHEET[key]) return VSHEET[key];
+  const im = IMG[base], c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+  try {
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      if (!a[i+3]) continue;
+      const r = a[i]/255, g = a[i+1]/255, b = a[i+2]/255, mx = Math.max(r,g,b), mn = Math.min(r,g,b), l = (mx+mn)/2;
+      if (mx - mn < .12) continue;   // 肌・輪郭・白はそのまま
+      const h0 = mx === r ? ((g-b)/(mx-mn)+6)%6 : mx === g ? (b-r)/(mx-mn)+2 : (r-g)/(mx-mn)+4;
+      if (h0 * 60 > 15 && h0 * 60 < 45 && l > .55) continue;   // 肌色
+      const s = (mx-mn) / (1 - Math.abs(2*l-1)) * sat, C = (1 - Math.abs(2*l-1)) * s, hh = hue / 60, X = C * (1 - Math.abs(hh % 2 - 1)), m = l - C/2;
+      const [R, G, B] = hh < 1 ? [C,X,0] : hh < 2 ? [X,C,0] : hh < 3 ? [0,C,X] : hh < 4 ? [0,X,C] : hh < 5 ? [X,0,C] : [C,0,X];
+      a[i] = (R+m)*255; a[i+1] = (G+m)*255; a[i+2] = (B+m)*255;
+    }
+    x.putImageData(d, 0, 0);
+  } catch (e) {}
+  return VSHEET[key] = c;
+}
+// base: 元の絵, hue/sat: 色, tool: 横に置く道具, work: 道具を振る
+const VILLAGERS = {
+  farm:   {base:'c0', hue:48,  sat:.7, dir:'right', work:true},
+  mine:   {base:'c1', hue:28,  sat:.5, x:54,  y:166, dir:'right', work:true},
+  wood:   {base:'c0', hue:8,   sat:.6, x:98,  y:146, dir:'right', work:true},
+  forage: {base:'c1', hue:95,  sat:.5, x:152, y:186, dir:'right', work:true},
+  cook:   {base:'c0', hue:0,   sat:.05, x:122, y:104, dir:'right', tool:['nabe', 136, 110]},
+  trade:  {base:'c1', hue:275, sat:.6, x:160, y:104, dir:'down', tool:['bag', 174, 110]},
+  guild:  {base:'c1', hue:330, sat:.7, x:62,  y:54,  dir:'down', tool:['scroll', 74, 58]},
+  smith:  {base:'c0', hue:18,  sat:.4, x:38,  y:126, dir:'right', work:true, tool:['anvil', 50, 132]},
+};
+function drawVillagers(x, S, L, f, hv) {
+  for (const [id, v] of Object.entries(VILLAGERS)) {
+    if (!S.jobs?.[id]) continue;
+    const vx = id === 'farm' ? L.x0 - 10 : v.x, vy = id === 'farm' ? L.y0 + 14 : v.y;
+    if (v.tool) spr(x, v.tool[0], v.tool[1], v.tool[2]);
+    const swing = v.work && (f + vx) % 16 < 5;
+    part(x, 'shadow', 0, 0, 12, 8, vx + 2, vy + 12);
+    x.drawImage(villSheet(v.base, v.hue, v.sat), DIR[v.dir] * T, (swing ? 4 : (Math.floor((f + vy) / 14) % 2) * 2) * T, T, T, vx, vy, T, T);
+    if (swing && f % 16 === 2) { x.fillStyle = '#fff3a0'; x.fillRect(vx + 16, vy + 6, 2, 2); x.fillRect(vx + 18, vy + 3, 1, 1); }
+    hv.push({x: vx - 2, y: vy - 2, w: 20, h: 20, act: 'villager', id});
+  }
 }
 
 // ======================= マップ =======================
