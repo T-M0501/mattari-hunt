@@ -252,6 +252,7 @@ function catchUp() {
 const fmtGap = ms => { const h = Math.floor(ms/3600e3), m = Math.floor(ms%3600e3/60e3); return (h ? h+'時間' : '') + m + '分'; };
 
 // ================= 画面 =================
+const monIcon = (id, size=32, cls='') => `<img class="px ${cls}" width="${size}" height="${size}" src="${Sprites.spriteURL(id, 1)}" alt="">`;
 function itemChip(id, n) { const it = ITEMS[id]; return `<span class="chip ${it.rare?'r':''}">${it.emoji} ${it.name} ×${n}</span>`; }
 function bar(s, e) { return `<div class="bar"><i data-s="${s}" data-e="${e}"></i></div>`; }
 function rewardText(q) { return `💰${fmt(q.zeny)}` + Object.entries(q.reward).map(([k,n]) => ` ${ITEMS[k].emoji}${ITEMS[k].name}×${n}`).join(''); }
@@ -270,14 +271,12 @@ function viewBoard() {
 }
 function viewVillage() {
   const t = now();
-  let h = viewBoard() + `<h2>🌾 畑（育成中のマスをタップで植え替え）</h2><div class="grid">`;
-  S.plots.forEach((p,i) => {
-    if (!p.crop) { h += `<button class="plot" data-act="plot" data-i="${i}">＋</button>`; return; }
-    const g = growMs(p.crop), ready = !S.up.auto && t - p.at >= g;
-    h += `<button class="plot ${ready?'ready':''}" data-act="plot" data-i="${i}">${CROPS[p.crop].emoji}${ready ? '' : bar(p.at, p.at + g)}</button>`;
-  });
-  h += `</div><div class="row" style="margin-top:8px"><button class="btn grow" data-act="plantAll">空きに全部植える</button>${S.up.auto?'':'<button class="btn grow" data-act="harvestAll">全部収穫</button>'}</div>`;
+  const nReady = S.up.auto ? 0 : S.plots.filter(p => p.crop && t - p.at >= growMs(p.crop)).length;
+  let h = `<div class="scene"><canvas id="village"></canvas></div>
+    <div class="sub center">畑をタップで収穫／植え替え。狩人をタップで派遣・報告${nReady?`　<span class="gold">実り ${nReady}</span>`:''}</div>
+    <div class="row" style="margin-top:6px"><button class="btn grow" data-act="plantAll">空きに全部植える</button>${S.up.auto?'':'<button class="btn grow" data-act="harvestAll">全部収穫</button>'}</div>`;
   if (S.up.auto) h += `<div class="sub" style="margin-top:6px">🤖 自動収穫が有効：実ったら自動で倉庫へ</div>`;
+  h += viewBoard();
   h += `<h2>🍳 料理（出発時に自動で1つ使用。設定で選択）</h2>`;
   for (const id of ['bento','feast']) {
     const ml = MEALS[id], ok = mealCan(id);
@@ -288,14 +287,18 @@ function viewVillage() {
   if (Object.keys(S.inv).some(k => ITEMS[k].val > 0 && !ITEMS[k].rare)) h += `<div style="margin-top:8px"><button class="btn" data-act="sellSurplus">余りを売る（各20個は残す。レア素材は売らない）</button></div>`;
   return h;
 }
+function huntStatus(hu) {
+  const m = mon(hu.hunt.mon), ph = Scenes.phase(hu, now());
+  return {go:`🚶 ${m.name}のすみかへ移動中`, hunt:`⚔️ ${m.name}と戦闘中！`, back:`🏃 村へ帰還中`}[ph.name];
+}
 function viewHunt() {
-  let h = `<h2>狩人たち</h2>`;
+  let h = `<div class="scene"><canvas id="worldmap"></canvas></div><div class="sub center">地域をタップで派遣先の詳細。小屋をタップで報告を受け取る</div><h2>狩人たち</h2>`;
   S.hunters.forEach((hu,i) => {
     h += `<div class="card"><div class="row"><div class="grow"><b>${hu.name}</b> <span class="tag">Lv${hu.lv}</span><span class="tag">武器+${hu.wp}</span><span class="tag">火力${Math.round(power(hu,'none'))}</span>
       <div class="bar"><i style="width:${hu.xp/needXp(hu.lv)*100}%;background:var(--acc)"></i></div></div></div>`;
     if (hu.done) h += `<button class="btn pri" style="width:100%;margin-top:8px" data-act="claim" data-i="${i}">📜 帰還報告を見る</button>`;
     else if (hu.hunt) { const m = mon(hu.hunt.mon);
-      h += `<div class="row" style="margin-top:8px"><div class="grow">${m.emoji} ${m.name}を狩猟中${hu.hunt.meal?' '+MEALS[hu.hunt.meal].emoji:''}</div><span class="small" data-left="${hu.hunt.end}"></span></div>${bar(hu.hunt.start, hu.hunt.end)}`; }
+      h += `<div class="row" style="margin-top:8px">${monIcon(m.id, 32)}<div class="grow"><span data-status="${i}">${huntStatus(hu)}</span>${hu.hunt.meal?' '+MEALS[hu.hunt.meal].emoji:''}</div><span class="small" data-left="${hu.hunt.end}"></span></div>${bar(hu.hunt.start, hu.hunt.end)}`; }
     else h += `<button class="btn pri" style="width:100%;margin-top:8px" data-act="dispatch" data-i="${i}">派遣する</button>`;
     h += `</div>`;
   });
@@ -327,7 +330,7 @@ function viewDex() {
       const prev = MONS[i-1], left = UNLOCK_KILLS - (S.dex[prev.id]?.n || 0);
       h += `<div class="card sub">❓ ？？？（${unlocked(prev) ? `${prev.name}をあと${left}回討伐で解放` : 'まだ見ぬ大物'}）</div>`; return;
     }
-    h += `<div class="card"><div class="row"><div class="grow">${m.emoji} <b>${m.name}</b> <span class="tag">必要火力${m.req}</span><span class="tag">経験値はLv${m.cap}まで</span>
+    h += `<div class="card"><div class="row">${monIcon(m.id, 48)}<div class="grow"><b>${m.name}</b> <span class="tag">必要火力${m.req}</span><span class="tag">経験値はLv${m.cap}まで</span>
       <div class="sub">討伐 ${d?.n||0} ／ 失敗 ${d?.fail||0} ／ 👑 ${d?.crown||0} ／ 💎 ${d?.rare||0}　💎確定まで あと${PITY - (d?.dry||0)}回</div></div></div>
       <div class="inv" style="margin-top:6px">${['c','u','r'].map(k=>itemChip(m.id+'_'+k, inv(m.id+'_'+k))).join('')}</div></div>`;
   });
@@ -340,6 +343,9 @@ function viewDex() {
 function viewSet() {
   const mealBtns = ['none','bento','feast'].map(k => `<button class="btn ${S.mealPref===k?'on':''}" data-act="meal" data-id="${k}">${MEALS[k].emoji||''} ${MEALS[k].name}</button>`).join('');
   let h = `<h2>出発時に使う料理（在庫があれば自動で消費）</h2><div class="seg">${mealBtns}</div>`;
+  const C = Sound.cfg;
+  h += `<h2>🎵 サウンド</h2><div class="seg"><button class="btn ${C.bgm?'on':''}" data-act="snd" data-k="bgm">BGM ${C.bgm?'ON':'OFF'}</button><button class="btn ${C.sfx?'on':''}" data-act="snd" data-k="sfx">効果音 ${C.sfx?'ON':'OFF'}</button></div>
+  <div class="row" style="margin-top:6px"><span class="small">音量</span><input id="vol" class="grow" type="range" min="0" max="1" step="0.05" value="${C.vol}"></div>`;
   if (S.up.repeat) h += `<h2>自動再派遣</h2><div class="seg"><button class="btn ${S.repeatOn?'on':''}" data-act="repeat">${S.repeatOn?'ON':'OFF'}</button></div>`;
   h += `<h2>放置の上限</h2><div class="card small">アプリを閉じていても最大 ${capMs()/3600e3} 時間分まで進みます。</div>
   <h2>セーブデータ（この端末のブラウザ内に保存）</h2>
@@ -358,6 +364,7 @@ function render() {
   renderHeader();
   const f = {village:viewVillage, hunt:viewHunt, forge:viewForge, dex:viewDex, set:viewSet}[tab];
   const y = window.scrollY; $('#view').innerHTML = f(); window.scrollTo(0, y);
+  Scenes.mount();
   updateBars();
 }
 // 時間経過による再描画。指が触れている間は遅らせ、設定タブでは入力欄を守るため本体を描き直さない
@@ -377,6 +384,7 @@ function updateBars() {
     const s = +i.dataset.s, e = +i.dataset.e; i.style.width = Math.min(100, Math.max(0, (t-s)/(e-s)*100)) + '%';
   });
   document.querySelectorAll('[data-left]').forEach(el => el.textContent = mmss(+el.dataset.left - t));
+  document.querySelectorAll('[data-status]').forEach(el => { const h = S.hunters[+el.dataset.status]; if (h?.hunt) el.textContent = huntStatus(h); });
 }
 
 // ================= 演出 =================
@@ -405,7 +413,8 @@ function showResultModal(r) {
   if ((r.rare || r.crown) && navigator.vibrate) navigator.vibrate([60,40,120]);
   const n = Object.keys(r.items).length, end = .4 + n * .2 + (r.rare ? .6 : 0);
   const sv = r.souv && SOUVENIRS.find(x => x.id === r.souv);
-  openModal(`<div class="reveal"><div class="big">${m.emoji}</div><h3>${r.hunter}の報告：${m.name}を${r.ok?'討伐！':'仕留め損ねた…'}</h3>
+  Sound.sfx(r.ok ? 'ok' : 'fail'); if (r.rare || r.crown || r.unlock) setTimeout(() => Sound.sfx('rare'), 700);
+  openModal(`<div class="reveal"><div class="big">${monIcon(m.id, 96, 'bob')}</div><h3>${r.hunter}の報告：${m.name}を${r.ok?'討伐！':'仕留め損ねた…'}</h3>
     <div class="sub">「${r.note}」</div>
     <div class="gold big2">+<span data-count="${r.zeny}">0</span> 💰</div>
     ${r.first?delayed('🎉 初討伐ボーナス ×3！', .3, 'gold'):''}
@@ -413,10 +422,11 @@ function showResultModal(r) {
     ${r.crown?delayed('👑 金冠サイズ！', end, 'crown'):''}
     ${r.rare?delayed('✨ レア素材ゲット！ ✨', end + .2, 'rarebox'):''}
     ${sv?delayed(`🎁 おみやげ：${sv.emoji} ${sv.name}${r.souvNew?' <span class="new">NEW!</span>':''}<div class="sub">${sv.text}</div>`, end + .4):''}
-    ${r.unlock?delayed(`🔓 新しいモンスター解放：${mon(r.unlock).emoji} ${mon(r.unlock).name}`, end + .6, 'gold'):''}
+    ${r.unlock?delayed(`🔓 新しい狩り場が解放：${monIcon(r.unlock, 32)} ${mon(r.unlock).name}`, end + .6, 'gold'):''}
     <button class="btn pri" style="margin-top:14px;width:100%" data-act="close">OK</button></div>`);
 }
 function showReportModal(rep, title) {
+  if (rep.hunts) Sound.sfx(rep.rares || rep.crowns || rep.unlocks.length ? 'rare' : 'ok');
   const n = Object.keys(rep.items).length;
   let d = .5 + n * .15 + (rep.rares ? .6 : 0);
   const next = () => (d += .35);
@@ -443,6 +453,7 @@ function announceLive(rep) {
   normal.slice(0, 3).forEach(r => toast(`${mon(r.mon).emoji} ${r.hunter} ${r.ok?'討伐':'失敗'} +${r.zeny}💰${r.crown?' 👑':''}${r.rare?' 💎':''}`, r.rare || r.crown));
   if (normal.length > 3) toast(`ほか ${normal.length - 3} 件の帰還報告`);
   for (const l of rep.lv) toast('⬆️ レベルアップ！ ' + l, true);
+  if (rep.lv.length) Sound.sfx('level');
 }
 
 // ================= 操作 =================
@@ -462,11 +473,32 @@ function harvest(i) {
   if (!p.crop || S.up.auto || now() - p.at < growMs(p.crop)) return false;
   addInv(p.crop, CROPS[p.crop].yield); p.at = now(); p.ready = false; return true;
 }
+function regionModal(id) {
+  const m = mon(id), idle = S.hunters.map((h,i) => ({h,i})).filter(o => !o.h.hunt && !o.h.done);
+  const meal = S.mealPref !== 'none' && inv(S.mealPref) > 0 ? S.mealPref : 'none';
+  const there = S.hunters.filter(h => h.hunt?.mon === id);
+  openModal(`<div class="reveal">${monIcon(id, 80, 'bob')}<h3>${m.name}のすみか</h3>
+    <div class="sub">必要火力 ${m.req} ／ 所要 ${mmss(m.dur*1000)} ／ 約${fmt(m.zeny)}💰</div>
+    ${there.length ? `<div class="small">いま ${there.map(h => h.name).join('、')} が向かっています</div>` : ''}</div>` +
+    (idle.length ? idle.map(o => { const p = Math.round(chance(o.h, m, meal) * 100);
+      return `<div class="card row"><div class="grow"><b>${o.h.name}</b> <span class="tag">火力${Math.round(power(o.h, meal))}</span><div class="sub">成功率 <span class="${p>=75?'good':p>=50?'gold':'bad'}">${p}%</span>${o.h.lv>=m.cap?' ／ 経験値なし':''}</div></div><button class="btn pri" data-act="go" data-i="${o.i}" data-id="${id}">派遣</button></div>`; }).join('')
+      : `<div class="card sub">待機中の狩人がいません</div>`) +
+    `<button class="btn" style="width:100%" data-act="close">とじる</button>`);
+}
+// 風景・地図のタップ
+function sceneTap(hit) {
+  Sound.sfx('tap');
+  if (hit.act === 'plot') { const r = actions.plot({dataset:{i:hit.i}}); save(); if (r !== false) render(); return; }
+  if (hit.act === 'claim') { claim(hit.i); return; }
+  if (hit.act === 'dispatch') { actions.dispatch({dataset:{i:hit.i}}); return; }
+  if (hit.act === 'region') { regionModal(hit.id); return; }
+  if (hit.act === 'home') { const i = S.hunters.findIndex(h => h.done); if (i >= 0) claim(i); else toast('報告待ちの狩人はいません'); }
+}
 const actions = {
   close: closeModal,
   plot(el) {
     const i = +el.dataset.i;
-    if (harvest(i)) { const c = CROPS[S.plots[i].crop]; toast(`${c.emoji} ×${c.yield}`); return; }
+    if (harvest(i)) { const c = CROPS[S.plots[i].crop]; toast(`${c.emoji} ×${c.yield}`); Sound.sfx('pop'); return; }
     plantModal(i);
   },
   plantDo(el) { const p = S.plots[+el.dataset.i]; p.crop = el.dataset.id; p.at = now(); p.ready = false; S.lastCrop = p.crop; closeModal(); },
@@ -474,7 +506,7 @@ const actions = {
   harvestAll() {
     const got = {};
     S.plots.forEach((p,i) => { const c = p.crop; if (harvest(i)) got[c] = (got[c]||0) + CROPS[c].yield; });
-    if (Object.keys(got).length) toast(Object.entries(got).map(([k,n]) => CROPS[k].emoji+'×'+n).join(' '));
+    if (Object.keys(got).length) { toast(Object.entries(got).map(([k,n]) => CROPS[k].emoji+'×'+n).join(' ')); Sound.sfx('pop'); }
   },
   cook(el) {
     const id = el.dataset.id, m = MEALS[id]; let made = 0;
@@ -484,7 +516,7 @@ const actions = {
   sellSurplus() {
     let g = 0;
     for (const [k,n] of Object.entries({...S.inv})) { const it = ITEMS[k]; if (!it.val || it.rare) continue; const sell = n - 20; if (sell > 0) { addInv(k,-sell); g += sell * it.val; } }
-    S.zeny += g; toast(g ? `+${g}💰 で売却` : '売る余りはありません');
+    S.zeny += g; toast(g ? `+${g}💰 で売却` : '売る余りはありません'); if (g) Sound.sfx('coin');
   },
   dispatch(el) {
     const i = +el.dataset.i, h = S.hunters[i], meal = S.mealPref !== 'none' && inv(S.mealPref) > 0 ? S.mealPref : 'none';
@@ -492,14 +524,14 @@ const actions = {
     const locked = MONS.find(m => !unlocked(m));
     openModal(`<h3>${h.name}を派遣</h3>` + MONS.filter(unlocked).map(m => {
       const p = Math.round(chance(h, m, meal) * 100);
-      return `<div class="card row"><div class="grow">${m.emoji} <b>${m.name}</b> <span class="tag">必要${m.req}</span><div class="sub">所要 ${mmss(m.dur*1000)} ／ 成功率 <span class="${p>=75?'good':p>=50?'gold':'bad'}">${p}%</span> ／ 約${fmt(m.zeny)}💰${h.lv>=m.cap?' ／ 経験値なし':''}</div></div><button class="btn pri" data-act="go" data-i="${i}" data-id="${m.id}">出発</button></div>`;
+      return `<div class="card row">${monIcon(m.id, 40)}<div class="grow"><b>${m.name}</b> <span class="tag">必要${m.req}</span><div class="sub">所要 ${mmss(m.dur*1000)} ／ 成功率 <span class="${p>=75?'good':p>=50?'gold':'bad'}">${p}%</span> ／ 約${fmt(m.zeny)}💰${h.lv>=m.cap?' ／ 経験値なし':''}</div></div><button class="btn pri" data-act="go" data-i="${i}" data-id="${m.id}">出発</button></div>`;
     }).join('') + (locked ? `<div class="card sub">❓ ？？？ … ${MONS[MONS.indexOf(locked)-1].name}をあと${UNLOCK_KILLS - (S.dex[MONS[MONS.indexOf(locked)-1].id]?.n||0)}回討伐で解放</div>` : '')
       + (meal !== 'none' ? `<div class="sub">${MEALS[meal].emoji} ${MEALS[meal].name}を持たせて出発します</div>` : ''));
   },
   go(el) {
     const h = S.hunters[+el.dataset.i], m = mon(el.dataset.id);
     if (!h || h.hunt || h.done || !m || !unlocked(m)) return;
-    startHunt(h, m.id, now()); closeModal();
+    startHunt(h, m.id, now()); closeModal(); toast(`${h.name}が${m.name}のすみかへ出発！`);
   },
   claim(el) { claim(+el.dataset.i); return false; },
   claimAll() {
@@ -512,10 +544,10 @@ const actions = {
     if (q.type === 'deliver') addInv(q.item, -q.n);
     q.done = true; S.zeny += q.zeny;
     for (const [k,n] of Object.entries(q.reward)) addInv(k, n);
-    toast(`📋 依頼達成！ ${rewardText(q)}`, true);
+    toast(`📋 依頼達成！ ${rewardText(q)}`, true); Sound.sfx('quest');
     if (Object.keys(q.reward).some(k => ITEMS[k].rare) && navigator.vibrate) navigator.vibrate([60,40,120]);
   },
-  forge(el) { const h = S.hunters[+el.dataset.i], c = forgeCost(h); if (!canPay(c)) return; pay(c); h.wp++; toast(`🔨 ${h.name}の武器が+${h.wp}に！`, true); if (navigator.vibrate) navigator.vibrate(40); },
+  forge(el) { const h = S.hunters[+el.dataset.i], c = forgeCost(h); if (!canPay(c)) return; pay(c); h.wp++; toast(`🔨 ${h.name}の武器が+${h.wp}に！`, true); Sound.sfx('forge'); if (navigator.vibrate) navigator.vibrate(40); },
   up(el) {
     const u = UPS.find(x => x.id === el.dataset.id), l = S.up[u.id]; if (!u || l >= u.max) return;
     const cost = u.cost(l); if (S.zeny < cost) return;
@@ -523,10 +555,11 @@ const actions = {
     if (u.id === 'plots') S.plots.push({crop:null, at:0});
     if (u.id === 'hire') S.hunters.push(newHunter(S.hunters.length, Math.max(0, Math.max(...S.hunters.map(h => h.wp)) - 3)));
     if (u.id === 'auto') S.plots.forEach((p,i) => { if (p.crop && now() - p.at >= growMs(p.crop)) { addInv(p.crop, CROPS[p.crop].yield); p.at = now(); } });
-    toast('✅ ' + u.n + ' を強化', true);
+    toast('✅ ' + u.n + ' を強化', true); Sound.sfx('coin');
   },
   souv(el) { const x = SOUVENIRS.find(s => s.id === el.dataset.id); openModal(`<div class="reveal"><div class="big">${x.emoji}</div><h3>${x.name}</h3><div class="sub">${x.text}</div><div class="sub">これまでに ${S.souv[x.id]} 個</div><button class="btn pri" style="margin-top:14px;width:100%" data-act="close">とじる</button></div>`); return false; },
   meal(el) { S.mealPref = el.dataset.id; },
+  snd(el) { Sound.set(el.dataset.k, !Sound.cfg[el.dataset.k]); },
   repeat() { S.repeatOn = !S.repeatOn; },
   export() {
     const txt = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
@@ -545,10 +578,13 @@ const actions = {
 };
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t || t.disabled) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.tab) { tab = t.dataset.tab; Sound.scene(tab); Sound.sfx('tap'); render(); window.scrollTo(0, 0); return; }
   const f = actions[t.dataset.act];
-  if (f) { const r = f(t); save(); if (r !== false) render(); }
+  if (f) { if (!['claim','forge','quest','up','sellSurplus'].includes(t.dataset.act)) Sound.sfx('tap'); const r = f(t); save(); if (r !== false) render(); }
 });
+
+document.addEventListener('input', e => { if (e.target.id === 'vol') Sound.set('vol', +e.target.value); });
+window.Game = {get S() { return S; }, MONS, CROPS, growMs, unlocked, sceneTap};
 
 // ================= 起動 =================
 S = load();
