@@ -58,7 +58,7 @@ ITEMS.data.val = 0;
 // ---------- 敵 ----------
 // img: 画像、f: 色替え（CSSフィルター）
 const ENEMIES = {
-  e0:{name:'岩甲虫', img:'beetle', type:'armor', d:'岩のような殻をもつ大型の甲虫。'},
+  e0:{name:'草むらの羽虫', img:'swarm', type:'swarm', f:'hue-rotate(70deg) saturate(.8)', d:'草むらから群れで飛び出す小さな羽虫。アサルトの得意な相手。'},
   b0:{name:'針羽の群れ', img:'swarm', type:'swarm', d:'アステラの森に巣くう毒針の羽虫。群れで襲ってくる。'},
   e1:{name:'砂翼獣', img:'flyer', type:'flyer', f:'sepia(.6) saturate(1.4)', d:'砂嵐に乗って飛ぶ翼竜。'},
   b1:{name:'砂嵐の大翼竜', img:'flyer', type:'flyer', f:'sepia(.9) saturate(1.8) brightness(1.1) hue-rotate(-10deg)', d:'砂嵐の中心を旋回する巨大な翼竜。風を操る。'},

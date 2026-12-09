@@ -6,7 +6,7 @@ html,body{margin:0;color:var(--ink);font-family:var(--jp);font-size:15px;line-he
 body{background:radial-gradient(1200px 600px at 70% -10%,#16264a 0%,transparent 60%),radial-gradient(800px 500px at -10% 110%,#13203a 0%,transparent 60%),var(--bg);background-attachment:fixed;min-height:100vh}
 .num,.logo{font-family:Orbitron,var(--jp);letter-spacing:.02em}
 header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#060a14e8;backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
-.title{font-size:14px;font-weight:600}.logo{color:var(--acc);font-size:11px;margin-right:4px;text-shadow:0 0 8px #5ee0ff88}
+.title{font-size:14px;font-weight:600;white-space:nowrap}@media (max-width:380px){.logo{display:none}}.logo{color:var(--acc);font-size:11px;margin-right:4px;text-shadow:0 0 8px #5ee0ff88}
 .wallet{display:flex;align-items:center;gap:3px;font-size:14px;color:var(--gold)}
 main{padding:10px 10px 96px;max-width:600px;margin:0 auto}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#060a14f0;backdrop-filter:blur(6px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
@@ -28,7 +28,7 @@ button.card{cursor:pointer}button.card:active{filter:brightness(1.2)}
 .good{color:var(--ok)}.bad{color:var(--ng)}.gold{color:var(--gold)}.dim{opacity:.5}
 button.btn{font:inherit;font-size:14px;color:var(--ink);background:#0d1830;border:1px solid var(--line);padding:7px 12px;min-height:38px;
   clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer}
-button.btn.sm{font-size:12.5px;padding:4px 9px;min-height:30px}
+button.btn.sm{font-size:12.5px;padding:5px 10px;min-height:36px}
 button.btn.on{color:var(--acc);border-color:var(--acc);background:#0f2a44}
 button.btn.pri{color:#04121e;font-weight:700;background:linear-gradient(180deg,#7eeaff,#2aa8d8);border-color:#9ef0ff}
 button.btn.danger{color:var(--ng)}
@@ -127,3 +127,9 @@ body:has(#modal:not([hidden])) #toasts{bottom:auto;top:calc(56px + env(safe-area
 .gemc{color:#9ae8ff}
 .btn.gembtn{color:#9ae8ff;border-color:#2a6a90}
 .loot.gemline{color:#9ae8ff;font-size:16px;text-shadow:0 0 10px #5ee0ff88;flex-direction:column}
+/* 手引き・遊び方 */
+.help p{margin:0 0 8px;font-size:13.5px;line-height:1.6}
+.help b{color:var(--acc)}
+.gemtap{background:none;border:0;color:inherit;font:inherit;padding:2px 4px;margin:-2px 0;border-radius:6px;display:inline-flex;align-items:center;gap:2px;cursor:pointer}
+.gemtap:active{background:#ffffff18}
+.guide b{font-size:14px}

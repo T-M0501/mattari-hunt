@@ -25,9 +25,9 @@ const freshFarm = () => ({plots: Array.from({length: FARM_START}, () => ({seed: 
 function fresh() {
   const units = [];
   for (const m of ['miner', 'harvester', 'scout']) units.push(newUnit(m, units));
-  return {v: VERSION, cr: 400, inv: {}, units, tower: 0, dock: 0, res: {}, planets: freshPlanets(), open: 1, dex: {}, sites: {}, board: null,
+  return {v: VERSION, cr: 400, inv: {wheatseed: 2}, units, tower: 0, dock: 0, res: {}, planets: freshPlanets(), open: 1, dex: {}, sites: {}, board: null,
     ai: true, focus: 'bal', keep: 50, tradeOn: true, tradeAt: 0, aiCheck: 0, missions: 0, lastSeen: now(), log: [], farm: freshFarm(),
-    seen: {}, stats: {items: 0, events: 0, harvests: 0, gems: 0, since: now()}, gem: 0, gemSlots: 0, dexAward: 0};
+    seen: {wheatseed: 1}, stats: {items: 0, events: 0, harvests: 0, gems: 0, since: now()}, gem: 0, gemSlots: 0, dexAward: 0, guide: 0, tips: {}};
 }
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
 const esc = v => String(v).replace(/[<>&"']/g, c => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -49,7 +49,7 @@ function cleanJob(j) {
     return {site: j.site, start: j.start, last, drainAt: finite(j.drainAt) ? j.drainAt : last, station: true, manual: !!j.manual, got: Math.max(0, j.got | 0)};
   }
   if (!finite(j.end) || j.end <= j.start) return null;
-  const x = {site: j.site, start: j.start, end: j.end};
+  const x = {site: j.site, start: j.start, end: j.end, cost: finite(j.cost) ? Math.max(0, j.cost) : 0};
   if (j.leader !== undefined) x.leader = j.leader | 0;
   else { x.party = [...new Set(Array.isArray(j.party) ? j.party.map(i => i | 0) : [])].slice(0, SQUAD_MAX); x.loop = !!j.loop && SITES[j.site].type !== 'boss'; }
   return x;
@@ -75,8 +75,9 @@ function normalize(o) {
     const bat = clampInt(u.bat, 0, BAT_MAX), cap = enCapOf(bat);
     const x = {id: u.id | 0, model: u.model, name: esc(String(u.name || MODELS[u.model].name).slice(0, 30)), lv: clampInt(u.lv, 1, LV_MAX), xp: Math.max(0, +u.xp || 0),
       trait: TRAITS[u.trait] ? u.trait : pick(Object.keys(TRAITS)), rank: clampInt(u.rank, 0, RANK_MAX), bat, en: finite(u.en) ? Math.max(0, Math.min(cap, u.en)) : cap, enAt: finite(u.enAt) ? Math.min(u.enAt, t) : t,
-      job: cleanJob(u.job), done: null, hold: !!u.hold, last: null};
+      job: cleanJob(u.job), done: null, hold: !!u.hold, last: null, loopWait: null};
     if (!x.job) x.done = cleanDone(u.done);
+    if (u.loopWait && SITES[u.loopWait.site] && Array.isArray(u.loopWait.party)) x.loopWait = {site: u.loopWait.site, party: u.loopWait.party.map(i => i | 0).slice(0, SQUAD_MAX)};
     if (u.last && SITES[u.last.site] && Array.isArray(u.last.party)) x.last = {site: u.last.site, party: u.last.party.map(i => i | 0).slice(0, SQUAD_MAX)};
     return x;
   }).filter(u => !ids.has(u.id) && ids.add(u.id));
@@ -104,6 +105,7 @@ function normalize(o) {
   for (const k of Object.keys(s.inv)) s.seen[k] = 1;
   const st = o.stats || {}; s.stats = {items: Math.max(0, +st.items || 0), events: Math.max(0, st.events | 0), harvests: Math.max(0, st.harvests | 0), gems: Math.max(0, st.gems | 0), since: finite(st.since) ? st.since : t};
   s.gem = Math.max(0, o.gem | 0); s.gemSlots = clampInt(o.gemSlots, 0, GEM_SLOT_COST.length); s.dexAward = clampInt(o.dexAward, 0, 10);
+  s.guide = clampInt(o.guide, 0, GUIDE.length); for (const k of Object.keys(o.tips || {})) if (HELP[k]) s.tips[k] = 1;
   const plots = Array.isArray(o.farm?.plots) ? o.farm.plots.slice(0, FARM_MAX) : [];
   s.farm = {plots: Array.from({length: Math.max(FARM_START, plots.length)}, (_, i) => {
     const p = plots[i]; return p && ITEMS[p.seed]?.grows && finite(p.start) && finite(p.end) && p.end > p.start ? {seed: p.seed, start: p.start, end: p.end} : {seed: null, start: 0, end: 0};
@@ -130,7 +132,7 @@ const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).to
 const crs = n => `${ii('cr', 16)}<span class="num">${fmt(n)}</span>`;
 const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600); return (h ? h + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); };
 const every = ms => { const s = ms / 1000; return s < 60 ? `${Math.max(1, Math.round(s))}秒` : s < 3600 ? `${Math.round(s / 60)}分` : `${(s / 3600).toFixed(1)}時間`; };
-const minsText = m => m >= 60 ? `${Math.floor(m / 60)}時間${Math.round(m % 60) ? Math.round(m % 60) + '分' : ''}` : `${Math.max(0, Math.round(m))}分`;
+const minsText = m0 => { const m = Math.max(0, Math.round(m0)); return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? m % 60 + '分' : ''}` : `${m}分`; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const R = id => S.res[id] || 0;
 const capMs = () => [2, 4, 8, 12][R('offline')] * 3600e3;
@@ -160,7 +162,7 @@ const stationEvery = (u, site) => durOf([u], site) / tr(u, 'dur') * STATION_SLOW
 // ---- エネルギー（単位: 分） ----
 const enCap = u => enCapOf(u.bat);
 const drainOf = u => tr(u, 'drain');
-const missionCost = (us, site) => Math.max(1, Math.ceil(durOf(us, site) / MIN * Math.max(...us.map(drainOf))));
+const missionCost = (us, site) => Math.max(.1, Math.round(durOf(us, site) / MIN * Math.max(...us.map(drainOf)) * 10) / 10);
 function enNow(u, t = now()) {
   if (u.job?.station) return Math.max(0, u.en - (t - u.job.drainAt) / MIN * drainOf(u));
   if (u.job) return u.en;
@@ -255,13 +257,13 @@ function newReport() { return {n: 0, ok: 0, cr: 0, items: {}, lv: [], lvMap: {},
 // ids: 出撃するユニット（先頭がリーダー）。任務はエネルギーを先に払う。常駐は働いた分だけ減る
 function startJob(ids, siteId, at, loop, byAi) {
   const us = ids.map(unitById), site = SITES[siteId], lead = us[0];
-  for (const u of us) { syncEn(u, at); u.hold = false; }
+  for (const u of us) { syncEn(u, at); u.hold = false; u.loopWait = null; }
   lead.last = {site: siteId, party: [...ids]};
   if (site.station) { lead.job = {site: siteId, start: at, last: at, drainAt: at, station: true, manual: !byAi && aiOn(), got: 0}; return; }
   const end = at + durOf(us, site), cost = missionCost(us, site);
   for (const u of us) u.en = Math.max(0, u.en - cost);
-  lead.job = {site: siteId, start: at, end, party: [...ids], loop: !!loop && site.type !== 'boss'};
-  for (const u of us.slice(1)) u.job = {site: siteId, start: at, end, leader: lead.id};
+  lead.job = {site: siteId, start: at, end, cost, party: [...ids], loop: !!loop && site.type !== 'boss'};
+  for (const u of us.slice(1)) u.job = {site: siteId, start: at, end, cost, leader: lead.id};
 }
 // 任務から戻った（または常駐を終えた）ユニットは、その時点から充電を始める
 const backHome = (u, at) => { u.job = null; u.enAt = at; };
@@ -392,7 +394,8 @@ function itemWorth(k, want) {
   if (k === 'data') return dataNeeded() ? 15 : 1;
   const it = ITEMS[k], short = inv(k) < (want[k] || 0);
   if (it.rare) return short ? it.val * 25 : it.val * .1;   // 改修に足りない希少石は、昔の星へ戻ってでも探す
-  return Math.max(it.val, 3) * (short ? 6 : 1);
+  const over = inv(k) > Math.max(S.keep, want[k] || 0) * 4;   // 大量に余っている物は後回し
+  return Math.max(it.val, 3) * (short ? 6 : over ? .3 : 1);
 }
 // そのユニットをその場所に出したときの、1秒あたりの価値
 function siteScore(u, site, want) {
@@ -486,12 +489,22 @@ function tick(t, rep) {
           applyRes(r, rep);
           const ms = party.map(unitById);
           if (loop && ms.every(m => m && !m.job && !m.done && !m.hold) && ms.every(m => enNow(m, endAt) >= missionCost(ms, SITES[site]))) startJob(party, site, endAt, true);
-          else aiAssign(endAt, rep);
+          else { if (loop && !aiOn()) u.loopWait = {site, party: [...party]}; aiAssign(endAt, rep); }   // エネルギー不足なら、充電がたまり次第再出発
         } else u.done = r;
       }
     }
     if (aiAssign(t, rep)) changed = any = true;
     if (!any) break;
+  }
+  // 自動反復の充電待ち：全員のエネルギーがたまったら同じ任務へ再出発
+  for (const u of S.units) {
+    const w = u.loopWait; if (!w) continue;
+    const ms = w.party.map(unitById), site = SITES[w.site];
+    if (!site || !siteOpen(site) || !R('loop') || ms.some(m => !m || m.done || m.hold || (m.job && m !== u)) || u.job) { if (u.job || ms.some(m => !m || m.done || m.hold)) u.loopWait = null; continue; }
+    if (ms.every(m => !m.job) && slotsUsed() + ms.length <= slotsMax()) {
+      const ready = ms.reduce((a, m) => Math.max(a, m.enAt + Math.max(0, missionCost(ms, site) - m.en) / chargeRate(S.dock) * MIN), 0);
+      if (ready <= t) { u.loopWait = null; startJob(w.party, w.site, Math.max(ready, ms.reduce((a, m) => Math.max(a, m.enAt), 0)), true); changed = true; }
+    }
   }
   for (const u of S.units) if (u.job?.station && stationCollect(u, t, rep)) changed = true;
   if (aiRebalance(t, rep)) changed = true;
@@ -520,7 +533,7 @@ function catchUp() {
   for (let s = from + CATCHUP_STEP; s < t; s += CATCHUP_STEP) tick(s, rep);
   tick(t, rep);
   save(); render();
-  if (gap > 30000 && (rep.n || rep.sold || Object.keys(rep.items).length)) showReportModal(rep, `おかえりなさい（${fmtGap(Math.min(gap, cap))}）`, gap > cap ? `放置の上限（${cap / 3600e3}時間）を超えた分は進んでいません。研究「長期稼働プログラム」で延ばせます。` : '');
+  if (gap > 5 * MIN && (rep.n || rep.sold || Object.keys(rep.items).length)) showReportModal(rep, `おかえりなさい（${fmtGap(Math.min(gap, cap))}）`, gap > cap ? `放置の上限（${cap / 3600e3}時間）を超えた分は進んでいません。研究「長期稼働プログラム」で延ばせます。` : '');
   else announceLive(rep);
 }
 const fmtGap = ms => { const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3); return (h ? h + '時間' : '') + m + '分'; };
@@ -537,7 +550,7 @@ const h2 = (icon, text, right = '') => `<h2>${ui(icon, 16)} <span>${text}</span>
 const traitTag = u => `<span class="tag trait" title="${TRAITS[u.trait].d}">${TRAITS[u.trait].n}</span>`;
 // エネルギーのゲージ（data-en で毎秒更新）
 const enBar = u => { const e = enNow(u), c = enCap(u); return `<div class="en ${u.job?.station ? 'drain' : u.job ? '' : 'charge'}" data-en="${u.id}"><i style="width:${e / c * 100}%"></i></div>`; };
-const enText = u => { const e = enNow(u), c = enCap(u); return u.job?.station ? `残り${minsText(e / drainOf(u))}` : u.job ? `${Math.floor(e)}/${c}` : e >= c ? '充電完了' : `充電中 ${Math.floor(e / c * 100)}%`; };
+const enText = u => { const e = enNow(u), c = enCap(u); return u.job?.station ? `残り${minsText(e / drainOf(u))}` : u.job ? `${Math.floor(e)}/${c}` : e >= c ? `満タン ${c}` : `充電中 ${Math.floor(e)}/${c}・満タンまで${minsText((c - e) / chargeRate(S.dock))}${u.loopWait ? '（たまったら反復を再開）' : ''}`; };
 function statBars(u) {
   const vals = Object.keys(STATS).map(k => [k, stat(u, k)]), mx = Math.max(20, ...vals.map(v => v[1]));
   return `<div class="stats">${vals.map(([k, v]) => `<div class="st"><span>${STATS[k]}</span><div class="sb"><i style="width:${v / mx * 100}%"></i></div><b class="num">${Math.round(v)}</b></div>`).join('')}</div>`;
@@ -558,15 +571,7 @@ function viewBase() {
   h += `<div class="card status"><div class="row"><div class="grow">${ui('slot', 18)} 管制枠 <b class="num">${used}/${mx}</b><div class="slots">${Array.from({length: mx}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')}</div></div>
     ${R('ai') ? `<button class="btn ${S.ai ? 'on' : ''}" data-act="ai">${ui('ai', 16)} AI管制 ${S.ai ? 'ON' : 'OFF'}</button>` : ''}</div>
     ${R('ai') && S.ai ? `<div class="seg" style="margin-top:6px">${Object.entries(FOCUS).map(([k, n]) => `<button class="btn sm ${S.focus === k ? 'on' : ''}" data-act="focus" data-id="${k}">${n}</button>`).join('')}</div>` : ''}</div>`;
-  // はじめの手引き（全部済んだら消える）
-  const steps = [
-    [S.units.some(u => u.job?.station) || Object.keys(S.sites).some(k => SITES[k].station), '待機中のユニットをタップして、採掘か採取に「常駐」させる（時間で1個ずつ集まる）'],
-    [S.planets[0].prog >= 25, 'スカウトを「探査」に出す（探査が進むと新しい場所が見つかる）'],
-    [S.units.some(u => MODELS[u.model].cls), '工場でアサルトを製造して「討伐」へ（改修の素材が手に入る）'],
-    [R('loop') > 0, '研究タブで「自動反復」を研究する（探査・討伐が自動で再出発）'],
-  ];
-  if (S.open === 1 && steps.some(x => !x[0])) h += `<div class="card hint">${h2('star', 'はじめの手引き')}${steps.map(([ok, txt]) => `<div class="small ${ok ? 'good' : ''}">${ok ? ui('check', 14) : '・'} ${txt}</div>`).join('')}
-    <div class="sub" style="margin-top:4px">${ui('bolt', 12)} ユニットは働くとエネルギーが減り、空になると基地に戻って充電します。</div></div>`;
+  h += guideCard();
   // 帰還報告
   const done = S.units.filter(u => u.done);
   if (done.length) {
@@ -662,7 +667,7 @@ function viewFarm() {
   const ready = farmReady();
   if (ready) h += `<button class="btn pri wide" style="margin:0 0 8px" data-act="harvestAll">${ui('farm', 16)} 実った${ready}区画を収穫する</button>`;
   h += `<div class="plots">${S.farm.plots.map((p, i) => {
-    if (!p.seed) return `<button class="plot empty" data-act="plantPick" data-i="${i}">${ui('farm', 28)}<span class="sub">${seeds.length ? 'タップで植える' : '種がありません'}</span></button>`;
+    if (!p.seed) return `<button class="plot empty" data-act="plantPick" data-i="${i}">${ui('farm', 28)}<span class="sub">${seeds.length ? 'タップで植える' : `種がありません<br>探査${SITES.p0seed.need}%で「種集め」が見つかります`}</span></button>`;
     const crop = ITEMS[p.seed].grows, done = p.end <= t;
     return `<button class="plot ${done ? 'ready' : ''}" data-act="${done ? 'harvest' : 'plotInfo'}" data-i="${i}">${ii(done ? crop : p.seed, done ? 40 : 28)}<b class="small">${ITEMS[crop].name}</b>
       ${done ? '<span class="good small">収穫できます</span>' : `<span class="num small" data-left="${p.end}"></span>${bar(p.start, p.end)}`}</button>`;
@@ -691,7 +696,7 @@ function viewFactory() {
     <div>・<b>レベル</b>：任務や常駐で経験を積むと上がる（全能力+10%/Lv）</div>
     <div>・<b>改修</b>：素材を使って全能力+40%。個性も付け直される</div>
     <div>・<b>バッテリー増設</b>：連続で働ける時間が+30分</div>
-    <div>・基地の<b>充電ドック</b>（研究タブ）で、充電が速くなる</div></div>`;
+    <div>・基地の<b>充電ドック</b>（施設・研究タブ）で、充電が速くなる</div></div>`;
   for (const u of S.units) {
     const c = u.rank < RANK_MAX ? rankCost(u.rank) : null, b = u.bat < BAT_MAX ? batteryCost(u.bat) : null;
     h += `<div class="card"><div class="row">${unitImg(u.model, 68)}<div class="grow"><b>${u.name}</b> <span class="tag">Lv${u.lv}</span><span class="tag">改${u.rank}</span>${traitTag(u)}
@@ -726,7 +731,7 @@ function viewLab() {
 }
 function viewSet() {
   const C = Sound.cfg;
-  let h = h2('gear', 'サウンド') + `<div class="seg"><button class="btn ${C.bgm ? 'on' : ''}" data-act="snd" data-k="bgm">BGM ${C.bgm ? 'ON' : 'OFF'}</button><button class="btn ${C.sfx ? 'on' : ''}" data-act="snd" data-k="sfx">効果音 ${C.sfx ? 'ON' : 'OFF'}</button></div>
+  let h = h2('star', '遊び方') + helpList() + h2('gear', 'サウンド') + `<div class="seg"><button class="btn ${C.bgm ? 'on' : ''}" data-act="snd" data-k="bgm">BGM ${C.bgm ? 'ON' : 'OFF'}</button><button class="btn ${C.sfx ? 'on' : ''}" data-act="snd" data-k="sfx">効果音 ${C.sfx ? 'ON' : 'OFF'}</button></div>
   <div class="row" style="margin-top:6px"><span class="small">音量</span><input id="vol" class="grow" type="range" min="0" max="1" step="0.05" value="${C.vol}"></div>`;
   if (R('trade')) h += h2('trade', '自動交易') + `<div class="seg"><button class="btn ${S.tradeOn ? 'on' : ''}" data-act="trade">自動交易 ${S.tradeOn ? 'ON' : 'OFF'}</button></div>`;
   h += h2('trade', '売るときに残す数（各資源）') + `<div class="sub" style="margin-bottom:5px">製造・強化・施設に要る分は、これとは別に残します。</div><div class="seg">${KEEPS.map(n => `<button class="btn ${S.keep === n ? 'on' : ''}" data-act="keep" data-n="${n}">${n}個</button>`).join('')}</div>`;
@@ -738,7 +743,7 @@ function viewSet() {
   return h;
 }
 function renderHeader() {
-  $('#cr').innerHTML = `${ii('sg', 16)}<span class="num gemc">${S.gem}</span>　${ii('data', 16)}<span class="num">${fmt(inv('data'))}</span>　${crs(S.cr)}`;
+  $('#cr').innerHTML = `<button class="gemtap" data-act="help" data-k="gem" aria-label="星晶とは">${ii('sg', 16)}<span class="num gemc">${S.gem}</span></button>　${ii('data', 16)}<span class="num">${fmt(inv('data'))}</span>　${crs(S.cr)}`;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const n = S.units.filter(u => u.done).length + (S.board?.quests || []).filter(questReady).length, b = $('#badge'); b.hidden = !n; b.textContent = n;
   const f = farmReady(), fb = $('#fbadge'); if (fb) { fb.hidden = !f; fb.textContent = f; }
@@ -799,7 +804,7 @@ function againOk(u) {
   const us = L.party.map(unitById);
   return us.every(m => m && !m.job && !m.done) && us.length <= slotsMax() - slotsUsed() && us.every(m => readyFor(m, SITES[L.site], now()) && enNow(m) >= (SITES[L.site].station ? 1 : missionCost(us, SITES[L.site])));
 }
-function showResultModal(r) {
+function showResultModal(r, rep) {
   const site = SITES[r.site], n = Object.keys(r.items).length, end = .5 + n * .2 + (r.rare ? .6 : 0), lead = unitById(r.ids[0]);
   if ((r.bossFirst || r.unlock !== undefined) && navigator.vibrate) navigator.vibrate([60, 40, 120]);
   Sound.sfx(r.ok ? 'ok' : 'fail'); if (r.rare || r.great || r.bossFirst) setTimeout(() => Sound.sfx('rare'), 700);
@@ -813,6 +818,8 @@ function showResultModal(r) {
     ${r.found ? delayed(`${ui('map', 18)} 新しい場所を発見：${foundHtml(r.found)}`, end, 'gold') : ''}
     ${r.rare ? delayed(`${ui('star', 20)} 希少資源を発見！`, end, 'rarebox') : ''}
     ${r.bossFirst ? delayed(`${ui('sword', 20)} 守護個体を撃破！`, end + .2, 'gold') : ''}
+    ${rep?.gems ? delayed(`${ii('sg', 20)} 星晶 +${rep.gems}<div class="sub">${rep.gemWhy.slice(0, 4).join('／')}</div>`, end + .3, 'gemline') : ''}
+    ${rep?.lv.length ? delayed(`${ui('up', 16)} ${rep.lv.join('、')}`, end + .3, 'good') : ''}
     ${r.unlock !== undefined ? delayed(`${planetImg(r.unlock, 36)} 新しい星への航路が開いた：${PLANETS[r.unlock].name}`, end + .5, 'gold') : ''}
     ${r.ending ? delayed(ENDING, end + .7, 'gold') : ''}
     <div class="row" style="margin-top:12px">${againOk(lead) ? `<button class="btn grow" data-act="again" data-id="${lead.id}">${ui('again', 16)} 同じ任務でもう一度</button>` : ''}<button class="btn pri grow" data-act="close">OK</button></div></div>`);
@@ -903,15 +910,15 @@ function dispatchModal() {
   let info;
   if (!us.length) info = '<span class="sub">ユニットを選んでください</span>';
   else if (site.station) { const u = us[0], iv = stationEvery(u, site);
-    info = `<div>${ii(Object.keys(site.out)[0], 16)} <b class="num">${every(iv)}</b>に1個集める</div><div class="sub">エネルギーが続くあいだ（いま<b>${minsText(enNow(u, t) / drainOf(u))}</b>分）働き、切れたら戻って充電します</div>`; }
+    info = `<div>${ii(Object.keys(site.out)[0], 16)} <b class="num">${every(iv)}</b>に1個集める</div><div class="sub">エネルギーが続くあいだ（いま<b>${minsText(enNow(u, t) / drainOf(u))}</b>）働き、切れたら戻って充電します</div>`; }
   else { const expect = Object.entries(site.out).map(([k, q]) => `${ii(k, 16)}約${k === 'data' ? q : Math.max(1, Math.round(q * yieldMult(us, site)))}`).join(' ') + (site.cr ? ` ${ii('cr', 16)}約${site.cr}` : '');
-    info = `成功率 <b class="pct ${pctClass(c)} num">${c}%</b>　所要 <span class="num">${mmss(durOf(us, site))}</span>　${ui('bolt', 14)}<span class="num">${cost}</span><div class="sub">${fight ? `部隊の戦闘力 <span class="num">${Math.round(powerOf(us, site))}</span>　` : ''}見込み ${expect}</div>`; }
+    info = `成功率 <b class="pct ${pctClass(c)} num">${c}%</b>　所要 <span class="num">${mmss(durOf(us, site))}</span>　${ui('bolt', 14)}エネルギー −<span class="num">${cost}</span><div class="sub">${fight ? `部隊の戦闘力 <span class="num">${Math.round(powerOf(us, site))}</span>　` : ''}見込み ${expect}</div>`; }
   openModal(`<div class="reveal">${siteIcon(site, 72)}<h3>${typeTag(site)} ${site.name}</h3><div class="sub">${PLANETS[site.planet].name}／必要${fight ? '戦闘力' : STATS[site.stat]} <span class="num">${site.req}</span>${site.enemy ? `／敵の種類：${ENEMY_TYPES[ENEMIES[site.enemy].type]}` : ''}</div></div>
     <div class="sub" style="margin:8px 0 4px">${fight ? `部隊を編成（最大${SQUAD_MAX}体。兵科の相性で戦闘力が変わる）` : site.station ? '常駐させるユニットを1体選ぶ（能力が高いほど速く集まる）' : '出撃するユニットを1体選ぶ（能力が必要値以上なら成功率・収穫量アップ）'}</div>
     <div class="grid">${idle.map(unitBtn).join('') || '<span class="sub">待機中のユニットがいません</span>'}</div>
     <div class="card" style="margin-top:8px">${info}
     ${us.length > free ? `<div class="bad small">${ui('warn', 14)} 管制枠が足りません（空き ${free}）</div>` : ''}
-    ${lowEn.length ? `<div class="bad small">${ui('bolt', 14)} エネルギー不足：${lowEn.map(u => u.name).join('・')}（基地で充電中）</div>${lowEn.map(u => `<button class="btn sm gembtn" data-act="gemCharge" data-id="${u.id}">${ii('sg', 12)}${GEM.charge} ${u.name}を満タンに</button>`).join(' ')}` : ''}</div>
+    ${lowEn.length ? `<div class="bad small">${ui('bolt', 14)} エネルギー不足：${lowEn.map(u => u.name).join('・')}（基地で充電中）</div>${lowEn.map(u => `${Object.keys(S.inv).some(k => ITEMS[k].en) ? `<button class="btn sm" data-act="feed" data-id="${u.id}">${ui('fuel', 12)} ${u.name}に給油</button> ` : ''}<button class="btn sm gembtn" data-act="gemCharge" data-id="${u.id}">${ii('sg', 12)}${GEM.charge} ${u.name}を満タンに</button>`).join(' ')}` : ''}</div>
     <div class="row"><button class="btn grow" data-act="${draft.fromUnit ? 'backSites' : 'close'}">${draft.fromUnit ? '場所を選び直す' : 'やめる'}</button><button class="btn pri grow" data-act="go" ${us.length && us.length <= free && !lowEn.length ? '' : 'disabled'}>${site.station ? '常駐させる' : '出撃'}</button></div>`);
 }
 function planetModal(i) {
@@ -949,7 +956,7 @@ function traitModal(u) {
 }
 function claim(id) {
   const u = unitById(id); if (!u?.done) return;
-  const r = u.done; u.done = null; applyRes(r, newReport()); save(); render(); showResultModal(r);
+  const r = u.done, rep = newReport(); u.done = null; applyRes(r, rep); save(); render(); showResultModal(r, rep);
 }
 function sendAgain(u) {
   if (!againOk(u)) { toast('いまは同じ内容で出せません（エネルギー・管制枠・出撃中のユニットを確認）'); return false; }
@@ -1005,7 +1012,9 @@ const actions = {
   recall(el) {
     const u = unitById(+el.dataset.id), t = now(); if (!u?.job || u.job.leader !== undefined) return;
     if (u.job.station) { const rep = newReport(); stationCollect(u, t, rep); if (u.job) backHome(u, t); u.hold = true; announceLive(rep); toast(`${u.name}を呼び戻しました`); return; }
-    const us = squadOf(u); for (const m of us) { backHome(m, t); m.hold = true; }
+    if (!confirm('任務を取りやめて呼び戻しますか？（この任務の成果はなし。残りの時間ぶんのエネルギーは戻ります）')) return;
+    const us = squadOf(u), left = Math.max(0, (u.job.end - t) / (u.job.end - u.job.start));
+    for (const m of us) { const back = m.job?.cost ? m.job.cost * left : 0; backHome(m, t); m.en = Math.min(enCap(m), enNow(m, t) + back); m.enAt = t; m.hold = true; }
     toast(`${us.map(m => m.name).join('・')}を呼び戻しました${aiOn() ? '（AIの対象外）' : ''}`);
   },
   feed(el) { const u = unitById(+el.dataset.id); if (u) feedModal(u); return false; },
@@ -1065,8 +1074,8 @@ const actions = {
     const u = unitById(+el.dataset.id); if (!u || u.rank >= RANK_MAX) return;
     const c = rankCost(u.rank); if (!canPay(c)) return;
     if (u.job?.station) stationCollect(u, now(), newReport());
-    pay(c); u.rank++; const old = u.trait; u.trait = pick(Object.keys(TRAITS));
-    toast(`${ui('up', 16)} ${u.name}を改修：改${u.rank}${old !== u.trait ? `（個性：${TRAITS[old].n}→${TRAITS[u.trait].n}）` : ''}`, true); Sound.sfx('forge'); if (navigator.vibrate) navigator.vibrate(40);
+    pay(c); u.rank++;
+    toast(`${ui('up', 16)} ${u.name}を改修：改${u.rank}（全能力アップ）`, true); Sound.sfx('forge'); if (navigator.vibrate) navigator.vibrate(40);
   },
   battery(el) {
     const u = unitById(+el.dataset.id); if (!u || u.bat >= BAT_MAX) return;
@@ -1090,13 +1099,21 @@ const actions = {
     if (r.id === 'ai') { S.ai = true; aiAssign(now(), newReport()); }
     toast(`${ui('lab', 16)} 研究完了：${r.n}`, true); Sound.sfx('level');
   },
+  help(el) { helpModal(el.dataset.k); return false; },
+  guideGo() { const g = GUIDE[S.guide]; if (!g) return; tab = g.go; if (g.sub) sub = g.sub; Sound.scene(tab); window.scrollTo(0, 0); },
+  guideClaim() {
+    const g = GUIDE[S.guide]; if (!g || !g.ok()) return;
+    S.guide++; if (g.gem) gainGem(g.gem, '手引きの報酬'); else { S.cr += g.cr; toast(`${ui('star', 16)} 手引き達成：${ii('cr', 14)}+${g.cr}`, true); }
+    Sound.sfx('level'); if (S.guide >= GUIDE.length) toast(`${ui('star', 16)} 手引きをすべてこなしました！ ここからは自由に開拓しましょう`, true);
+  },
   plantPick(el) { seedModal(+el.dataset.i); return false; },
+  uproot(el) { const i = +el.dataset.i, p = S.farm.plots[i]; if (!p?.seed) return false; addInv(p.seed, 1); p.seed = null; p.start = p.end = 0; seedModal(i); render(); return false; },
   plant(el) { const p = S.farm.plots[+el.dataset.i]; if (p && !p.seed && plant(p, el.dataset.id, now())) { closeModal(); Sound.sfx('pop'); } },
   plantAll(el) { let n = 0; for (const p of S.farm.plots) if (!p.seed && plant(p, el.dataset.id, now())) n++; closeModal(); if (n) { toast(`${ui('farm', 16)} ${n}区画に植えました`); Sound.sfx('pop'); } },
   plotInfo(el) {
     const i = +el.dataset.i, p = S.farm.plots[i]; if (!p?.seed) return false;
     openModal(`<div class="reveal">${ii(p.seed, 48)}<h3>${ITEMS[ITEMS[p.seed].grows].name}</h3><div class="sub">あと<span class="num" data-left="${p.end}">${mmss(p.end - now())}</span>で実ります</div></div>
-      <button class="btn wide gembtn" data-act="gemGrow" data-i="${i}">${ii('sg', 16)}${GEM.grow} すぐ実らせる（所持${S.gem}）</button><button class="btn wide" data-act="close">とじる</button>`);
+      <button class="btn wide gembtn" data-act="gemGrow" data-i="${i}">${ii('sg', 16)}${GEM.grow} すぐ実らせる（所持${S.gem}）</button><button class="btn wide" data-act="uproot" data-i="${i}">抜いて別の種を植える（種は戻ります）</button><button class="btn wide" data-act="close">とじる</button>`);
     return false;
   },
   harvest(el) {
@@ -1128,7 +1145,7 @@ const actions = {
 const QUIET = ['claim', 'quest', 'build', 'rank', 'battery', 'tower', 'dock', 'research', 'sell', 'go', 'again', 'againAll', 'plant', 'plantAll', 'harvest', 'harvestAll', 'plot', 'feedOne'];
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t || t.disabled) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; Sound.scene(tab); Sound.sfx('tap'); render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.tab) { tab = t.dataset.tab; Sound.scene(tab); Sound.sfx('tap'); render(); window.scrollTo(0, 0); const k = TAB_HELP[tab]; if (k && !S.tips[k]) { S.tips[k] = 1; save(); helpModal(k); } return; }
   const f = actions[t.dataset.act];
   if (f) { if (!QUIET.includes(t.dataset.act)) Sound.sfx('tap'); const r = f(t); save(); if (r !== false) render(); }
 });
@@ -1136,13 +1153,91 @@ document.addEventListener('input', e => { if (e.target.id === 'vol') Sound.set('
 // 星図から呼ばれる
 function mapInfo(t) {
   return {
-    planets: PLANETS.map((P, i) => ({name: P.name, open: i < S.open, prog: S.planets[i].prog, boss: !(S.planets[i].prog >= 100 && !S.planets[i].boss),   // false のとき星図に赤い点（守護個体が出現中） next: i === S.open - 1,
+    planets: PLANETS.map((P, i) => ({name: P.name, open: i < S.open, prog: S.planets[i].prog, boss: !(S.planets[i].prog >= 100 && !S.planets[i].boss), next: i === S.open - 1,   // boss が false のとき星図に赤い点（守護個体が出現中）
       busy: S.units.some(u => u.job && SITES[u.job.site].planet === i)})),
     jobs: S.units.filter(u => u.job && u.job.leader === undefined).map(u => { const site = SITES[u.job.site]; return {planet: site.planet, t: u.job.station ? .5 : Math.min(1, Math.max(0, (t - u.job.start) / (u.job.end - u.job.start))), fight: isFight(site)}; }),
   };
 }
 function mapTap(i) { Sound.sfx('tap'); if (i < S.open) { draft = {members: [], site: null, planet: i}; planetModal(i); } else toast(`${ui('lock', 16)} まだ航路が開いていません`); }
 window.Game = {get S() { return S; }, mapInfo, mapTap, chanceOf, stat, SITES};
+
+// ================= 手引き・遊び方 =================
+// 遊び方の説明（設定タブの「遊び方」と、各タブを初めて開いたときに出す）
+const HELP = {
+  start: {i: 'base', t: 'ようこそ、司令官', b: [
+    'ロボットのユニットを惑星へ<b>派遣</b>して、資源を集め、星域を開拓していくゲームです。',
+    'アプリを閉じている間もユニットは働きます。ときどき開いて、帰ってきたユニットを次の仕事へ送りましょう。',
+    '基地タブの<b>「手引き」</b>に、次にやることが出ます。こなすとクレジットがもらえます。',
+    'わからなくなったら、設定タブの<b>「遊び方」</b>でいつでも説明を見られます。']},
+  station: {i: 'pick', t: '常駐（採掘・採取・種集め）', b: [
+    'ユニットが現地に残って、時間とともに<b>1個ずつ</b>集めます。',
+    '働いている間はエネルギーが1分に1ずつ減り、<b>空になると基地に戻って充電</b>します。',
+    '集める速さはユニットの能力で決まります。採掘はドリラー、採取はハーベスターが得意です。',
+    '「呼び戻す」で、そこまで集めた分を受け取って帰還します。']},
+  energy: {i: 'bolt', t: 'エネルギー', b: [
+    'ユニットごとにエネルギーがあり、働くと減ります。常駐は1分に1、任務は出発時にまとめて使います。',
+    '基地で待機している間に<b>自動で充電</b>されます（施設・研究タブの<b>充電ドック</b>で速くなる）。',
+    '上限は工場→強化の<b>バッテリー</b>で増やせます。',
+    '農場の<b>作物</b>を「給油」すると、その場で回復します。']},
+  scan: {i: 'map', t: '探査と惑星', b: [
+    'スカウトを「探査」に出すと、その星の<b>探査率</b>が上がります。',
+    '探査率が上がるたびに、新しい場所（<b>？？？</b>）が見つかります：25%で新しい鉱床、50%で種集め、75%で遺跡。',
+    '100%になると<b>守護個体</b>（星図の赤い点）が現れ、倒すと次の惑星への航路が開きます。',
+    '新しい星ほど、価値の高い素材が取れます。']},
+  fight: {i: 'sword', t: '討伐と兵科', b: [
+    '討伐には最大3体の部隊で出撃します。部隊の戦闘力が必要値を上回るほど成功率が上がります。',
+    'アサルトは<b>群体</b>、スナイパーは<b>飛行</b>、ヘビーは<b>装甲</b>の敵に強く、苦手な相手には弱くなります。エンジニアは部隊全体を強くします。',
+    '討伐で手に入る素材（甲殻片など）は、<b>改修</b>に使います。']},
+  tune: {i: 'up', t: 'ユニットを強くする', b: [
+    '<b>レベル</b>：働くと経験値がたまって上がります（最大40）。',
+    '<b>改修</b>（工場→強化）：素材を使って全能力を<b>+40%</b>。いちばん大きく強くなる方法です。',
+    '<b>バッテリー</b>（工場→強化）：エネルギーの上限+30。長く働けるようになります。',
+    '<b>個性</b>：ユニットごとに1つ。星晶で好きな個性に選び直せます。',
+    '<b>研究</b>（施設・研究）：速さや運べる量など、全ユニットに効く強化もあります。']},
+  farm: {i: 'farm', t: '農場', b: [
+    '種を植えると、時間で<b>作物</b>が実ります。収穫すると種も1〜2個戻ります。',
+    '作物はユニットの<b>燃料</b>：「給油」でエネルギーを回復できます。売ることもできます。',
+    '種は、探査50%で見つかる<b>「種集め」</b>の場所で集めます。',
+    '研究「自動農場」で、収穫と植え直しが自動になります。']},
+  lab: {i: 'lab', t: '施設・研究', b: [
+    '<b>管制塔</b>：同時に動かせるユニットの数（管制枠）が増えます。',
+    '<b>充電ドック</b>：待機中の充電が速くなります。',
+    '<b>研究</b>：探査で集めた<b>解析データ</b>を使います。おすすめは「自動反復」→「AI管制」。',
+    'AI管制を研究すると、手の空いたユニットを自動で一番合う仕事に割り当ててくれます。']},
+  gem: {i: 'sg', t: '星晶（せいしょう）', b: [
+    'めったに手に入らない、とても貴重な結晶です（課金はありません）。',
+    '<b>手に入る</b>：守護個体を初めて倒す（+5）／新しい場所を見つける（+1）／その日の契約を全部こなす（+1）／図鑑を10%埋めるごと（+2）／常駐中の出来事でまれに。',
+    '<b>使いみち</b>：個性を選ぶ（3）／任務をすぐ完了（1）／作物をすぐ実らせる（1）／エネルギーを満タン（1）／<b>特別管制枠</b>（10・20）。',
+    '特別管制枠は星晶でしか増やせません。大事に貯めるのもおすすめです。']},
+  map: {i: 'map', t: '星図と図鑑', b: [
+    '惑星をタップすると、その星の場所の一覧から派遣できます。',
+    '下の<b>図鑑</b>には、見つけた素材・敵・場所が記録されます。10%埋めるごとに星晶+2。']},
+};
+const TAB_HELP = {map: 'map', farm: 'farm', factory: 'tune', lab: 'lab'};
+function helpModal(k) {
+  const H = HELP[k]; if (!H) return;
+  openModal(`<h3>${k === 'gem' ? ii('sg', 20) : ui(H.i, 20)} ${H.t}</h3><div class="help">${H.b.map(x => `<p>${x}</p>`).join('')}</div><button class="btn pri wide" data-act="close">わかった</button>`);
+}
+const helpList = () => Object.entries(HELP).map(([k, H]) => `<button class="card row" data-act="help" data-k="${k}">${k === 'gem' ? ii('sg', 22) : ui(H.i, 22)}<div class="grow">${H.t}</div><span class="sub">›</span></button>`).join('');
+// 手引き: 上から順にこなす。達成したら報酬を受け取って次へ
+const GUIDE = [
+  {t: 'ドリラーを採掘に「常駐」させる', d: '基地の待機中のドリラーをタップ→「採掘」の場所を選ぶ。時間で1個ずつ集まります。', ok: () => S.units.some(u => u.job?.station) || Object.keys(S.sites).some(k => SITES[k].station), go: 'base', h: 'station', cr: 100},
+  {t: 'スカウトを「探査」に出す', d: '探査が進むと新しい場所が見つかり、100%で守護個体が現れます。', ok: () => S.planets[0].prog > 0, go: 'base', h: 'scan', cr: 100},
+  {t: '工場でアサルト（戦闘ユニット）を製造する', d: '工場タブ→製造。アサルトは群体の敵に強い近接兵です。', ok: () => S.units.some(u => MODELS[u.model].cls), go: 'factory', sub: 'build', h: 'fight', cr: 150},
+  {t: '「討伐」に出て甲殻片を手に入れる', d: '待機中のアサルトをタップ→討伐。甲殻片は改修の素材です。', ok: () => (S.sites.p0fight?.n || 0) > 0, go: 'base', h: 'fight', cr: 150},
+  {t: '農場に種を植える', d: '光麦の種を2つ持っています。実った作物はエネルギーを回復する燃料になります。', ok: () => S.farm.plots.some(p => p.seed) || S.stats.harvests > 0, go: 'farm', h: 'farm', cr: 100},
+  {t: '工場→強化で、どれかのユニットを改修する', d: '改修は全能力+40%。ユニットを強くするいちばんの方法です。', ok: () => S.units.some(u => u.rank > 0), go: 'factory', sub: 'tune', h: 'tune', cr: 250},
+  {t: '施設・研究で「自動反復」を研究する', d: '探査・討伐から帰ったユニットが、自動で同じ任務に再出発します。', ok: () => R('loop') > 0, go: 'lab', h: 'lab', cr: 200},
+  {t: '管制塔を増設する', d: '同時に動かせるユニットが1体増えます。', ok: () => S.tower > 0, go: 'lab', h: 'lab', cr: 300},
+  {t: 'アステラの守護個体を倒す', d: '探査100%で現れる守護個体を、部隊（最大3体）で倒すと次の星へ行けます。', ok: () => S.planets[0].boss, go: 'map', h: 'fight', gem: 2},
+];
+function guideCard() {
+  const i = S.guide; if (i >= GUIDE.length) return '';
+  const g = GUIDE[i], ok = g.ok(), rw = g.gem ? `${ii('sg', 14)}星晶+${g.gem}` : `${ii('cr', 14)}+${g.cr}`;
+  return `<div class="card hint guide">${h2('star', `手引き ${i + 1}/${GUIDE.length}`, `<button class="btn sm" data-act="help" data-k="${g.h}">くわしく</button>`)}
+    <div class="${ok ? 'good' : ''}"><b>${ok ? ui('check', 14) + ' ' : ''}${g.t}</b></div><div class="sub">${g.d}</div>
+    <div class="row" style="margin-top:6px"><span class="small grow">報酬 ${rw}</span>${ok ? `<button class="btn pri" data-act="guideClaim">報酬を受け取る</button>` : g.go !== tab || (g.sub && g.sub !== sub) ? `<button class="btn" data-act="guideGo">そこへ行く</button>` : ''}</div></div>`;
+}
 
 // ================= 起動 =================
 document.querySelectorAll('[data-ui]').forEach(el => el.outerHTML = ui(el.dataset.ui, 20));
@@ -1154,6 +1249,7 @@ catch (e) {   // それでも描けないデータなら退避して新しく始
   S = fresh(); bootMsg = 'セーブデータが読めなかったため新しく始めました（元のデータは退避済み）'; catchUp();
 }
 if (bootMsg) toast(bootMsg);
+if (!S.tips.start) { S.tips.start = 1; helpModal('start'); }
 setInterval(() => {
   const t = now();
   if (t - S.lastSeen > 10000) { catchUp(); return; }   // スリープ復帰などで止まっていた: 上限つきで処理
