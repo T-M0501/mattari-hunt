@@ -58,6 +58,6 @@ python3 tools/cut-sprites.py
 
 ## 素材とライセンス
 
-- ユニット・敵・惑星のイラスト: Google Gemini で生成（`art/`）
+- ユニット・敵・惑星・格納庫背景のイラスト: Google Gemini で生成（`art/`）
 - BGM: [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack) by Pixel-boy & AAA — **CC0**
 - 数字のフォント: [Orbitron](https://github.com/google/fonts/tree/main/ofl/orbitron) by Matt McInerney — **SIL Open Font License**（`assets/font/OFL-Orbitron.txt`）

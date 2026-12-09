@@ -342,7 +342,11 @@ function jobStatus(u, t) {
 // ================= 各画面 =================
 function viewBase() {
   const t = now(), used = slotsUsed(), mx = slotsMax();
-  let h = `<div class="card status"><div class="row"><div class="grow">${ui('slot', 18)} 管制枠 <b class="num">${used}/${mx}</b><div class="slots">${Array.from({length: mx}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')}</div></div>
+  // 格納庫: 待機中のユニットが床に並ぶ（タップで出撃）
+  const home = S.units.filter(u => !u.job && !u.done).slice(0, 6);
+  let h = `<div class="hangar">${home.map((u, i) => `<button class="hu" data-act="sendUnit" data-id="${u.id}" style="left:${(i + .5) / Math.max(home.length, 3) * 100}%">${unitImg(u.model, 64)}</button>`).join('')}
+    ${home.length ? '' : '<div class="hempty">全ユニット出撃中</div>'}</div>`;
+  h += `<div class="card status"><div class="row"><div class="grow">${ui('slot', 18)} 管制枠 <b class="num">${used}/${mx}</b><div class="slots">${Array.from({length: mx}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')}</div></div>
     ${R('ai') ? `<button class="btn ${S.ai ? 'on' : ''}" data-act="ai">${ui('ai', 16)} AI管制 ${S.ai ? 'ON' : 'OFF'}</button>` : ''}</div>
     ${R('ai') && S.ai ? `<div class="seg" style="margin-top:6px">${Object.entries(FOCUS).map(([k, n]) => `<button class="btn sm ${S.focus === k ? 'on' : ''}" data-act="focus" data-id="${k}">${n}</button>`).join('')}</div>` : ''}</div>`;
   // はじめの手引き（全部済んだら消える）
