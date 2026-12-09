@@ -2,11 +2,11 @@
 // BGM（Ninja Adventure の曲, CC0）と効果音（Web Audio で合成）
 (() => {
 const KEY = 'mattari-hunt-audio';
-const TRACKS = {village:'assets/music/plain.m4a', hunt:'assets/music/dream.m4a', other:'assets/music/lost_village.m4a'};
+const TRACKS = {base:'assets/music/plain.m4a', map:'assets/music/dream.m4a', other:'assets/music/lost_village.m4a'};
 let cfg = {bgm: true, sfx: true, vol: .5};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
-let ctx = null, el = null, bgmGain = null, sfxGain = null, unlocked = false, want = TRACKS.village, cur = null;
+let ctx = null, el = null, bgmGain = null, sfxGain = null, unlocked = false, want = TRACKS.base, cur = null;
 
 function init() {
   if (ctx) return;
