@@ -14,15 +14,38 @@ const now = () => Date.now();
 const freshPlanets = () => PLANETS.map(() => ({prog: 0, boss: false}));
 function newUnit(model, units) {
   const n = units.filter(u => u.model === model).length + 1, id = units.reduce((a, u) => Math.max(a, u.id), 0) + 1;
-  return {id, model, name: `${MODELS[model].name}-${String(n).padStart(2, '0')}`, lv: 1, xp: 0, rank: 0, job: null, done: null};
+  return {id, model, name: `${MODELS[model].name}-${String(n).padStart(2, '0')}`, lv: 1, xp: 0, rank: 0, job: null, done: null, hold: false};
 }
 function fresh() {
   const units = [];
   units.push(newUnit('miner', units)); units.push(newUnit('harvester', units));
-  return {v: VERSION, cr: 300, inv: {}, units, tower: 0, res: {}, planets: freshPlanets(), open: 1, dex: {}, sites: {}, board: null,
-    ai: true, focus: 'bal', keep: 50, tradeAt: 0, missions: 0, lastSeen: now(), log: []};
+  return {v: VERSION, cr: 400, inv: {}, units, tower: 0, res: {}, planets: freshPlanets(), open: 1, dex: {}, sites: {}, board: null,
+    ai: true, focus: 'bal', keep: 50, tradeOn: true, tradeAt: 0, missions: 0, lastSeen: now(), log: []};
 }
 const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v || 0)));
+const esc = v => String(v).replace(/[<>&"']/g, c => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;'}[c]));
+const KEEPS = [20, 50, 100, 200, 500, 1000];
+const finite = v => typeof v === 'number' && Number.isFinite(v);
+// 帰還結果（受け取り前）を検証。おかしければ捨てる
+function cleanDone(d) {
+  if (!d || !SITES[d.site] || !Array.isArray(d.ids) || !Array.isArray(d.models) || !d.models.length || !d.models.every(m => MODELS[m])) return null;
+  const items = {}; for (const [k, n] of Object.entries(d.items && typeof d.items === 'object' ? d.items : {})) if (ITEMS[k] && n > 0) items[k] = Math.floor(n);
+  return {site: d.site, ids: d.ids.map(x => x | 0), names: esc(d.names || ''), models: d.models.slice(0, SQUAD_MAX), ok: !!d.ok, great: !!d.great, items,
+    cr: Math.max(0, +d.cr || 0), xp: Math.max(0, +d.xp || 0), rare: !!d.rare, prog: Math.max(0, +d.prog || 0), note: esc(d.note || '')};
+}
+function cleanJob(j) {
+  if (!j || !SITES[j.site] || !finite(j.start) || !finite(j.end) || j.end <= j.start) return null;
+  const x = {site: j.site, start: j.start, end: j.end};
+  if (j.leader !== undefined) x.leader = j.leader | 0;
+  else { x.party = [...new Set(Array.isArray(j.party) ? j.party.map(i => i | 0) : [])].slice(0, SQUAD_MAX); x.loop = !!j.loop && SITES[j.site].type !== 'boss'; }
+  return x;
+}
+function cleanBoard(b) {
+  if (!b || typeof b.day !== 'string' || !Array.isArray(b.quests)) return null;
+  const ok = b.quests.every(q => q && finite(q.n) && finite(q.cr) && q.reward && typeof q.reward === 'object' && Object.keys(q.reward).every(k => ITEMS[k])
+    && (q.type === 'missions' ? TYPE_NAMES[q.mtype] && finite(q.prog) : q.type === 'deliver' && ITEMS[q.item]));
+  return ok ? {day: b.day, quests: b.quests.map(q => ({...q, done: !!q.done}))} : null;
+}
 // 古いセーブや不正な文字列を、今の形に補完・検証する（失敗したら例外）
 function normalize(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.units) || !o.units.length) throw new Error('bad save');
@@ -35,10 +58,9 @@ function normalize(o) {
   if (Array.isArray(o.planets)) s.planets.forEach((p, i) => { const x = o.planets[i]; if (x) { p.prog = Math.max(0, Math.min(100, +x.prog || 0)); p.boss = !!x.boss; } });
   const ids = new Set();
   s.units = o.units.filter(u => u && MODELS[u.model]).map(u => {
-    const x = {id: u.id | 0, model: u.model, name: String(u.name || MODELS[u.model].name), lv: clampInt(u.lv, 1, LV_MAX), xp: Math.max(0, +u.xp || 0),
-      rank: clampInt(u.rank, 0, RANK_MAX), job: null, done: null};
-    if (u.job && SITES[u.job.site]) x.job = u.job;
-    if (u.done && SITES[u.done.site]) x.done = u.done;
+    const x = {id: u.id | 0, model: u.model, name: esc(String(u.name || MODELS[u.model].name).slice(0, 30)), lv: clampInt(u.lv, 1, LV_MAX), xp: Math.max(0, +u.xp || 0),
+      rank: clampInt(u.rank, 0, RANK_MAX), job: cleanJob(u.job), done: null, hold: !!u.hold};
+    if (!x.job) x.done = cleanDone(u.done);
     return x;
   }).filter(u => !ids.has(u.id) && ids.add(u.id));
   if (!s.units.length) throw new Error('no units');
@@ -46,16 +68,22 @@ function normalize(o) {
   const byId = Object.fromEntries(s.units.map(u => [u.id, u]));
   for (const u of s.units) {
     if (u.job?.leader !== undefined && !byId[u.job.leader]?.job?.party?.includes(u.id)) u.job = null;
-    if (u.job && u.job.leader === undefined) u.job.party = (u.job.party || [u.id]).filter(id => byId[id]);
+    if (u.job && u.job.leader === undefined) {
+      u.job.party = u.job.party.filter(id => byId[id] && id !== u.id); u.job.party.unshift(u.id);
+      // メンバー側の記録が無い・食い違う者は部隊から外す
+      u.job.party = u.job.party.filter(id => id === u.id || byId[id].job?.leader === u.id);
+    }
   }
+  for (const u of s.units) if (u.job?.leader !== undefined && !byId[u.job.leader]?.job?.party?.includes(u.id)) u.job = null;
   for (const [k, d] of Object.entries(o.dex || {})) if (ENEMIES[k]) s.dex[k] = {n: d.n | 0, fail: d.fail | 0};
   for (const [k, d] of Object.entries(o.sites || {})) if (SITES[k]) s.sites[k] = {n: d.n | 0, dry: d.dry | 0};
-  if (o.board && Array.isArray(o.board.quests)) s.board = o.board;
+  s.board = cleanBoard(o.board);
   s.ai = o.ai !== false; s.focus = ['bal', 'mine', 'bio', 'scan', 'fight'].includes(o.focus) ? o.focus : 'bal';
-  if ([20, 50, 100, 200].includes(o.keep)) s.keep = o.keep;
+  if (KEEPS.includes(o.keep)) s.keep = o.keep;
+  s.tradeOn = o.tradeOn !== false;
   s.tradeAt = +o.tradeAt || 0; s.missions = o.missions | 0;
-  s.lastSeen = +o.lastSeen || now();
-  s.log = Array.isArray(o.log) ? o.log.slice(0, 40).map(String) : [];
+  s.lastSeen = finite(o.lastSeen) ? Math.min(o.lastSeen, now()) : now();
+  s.log = Array.isArray(o.log) ? o.log.slice(0, 40).map(l => esc(String(l).slice(0, 120))) : [];
   return s;
 }
 function load() {
@@ -107,6 +135,14 @@ const pay = c => { S.cr -= c.cr || 0; if (c.data) addInv('data', -c.data); for (
 const costHtml = c => [c.cr ? `<span class="${S.cr >= c.cr ? 'good' : 'bad'}">${crs(c.cr)}</span>` : '', c.data ? `<span class="${inv('data') >= c.data ? 'good' : 'bad'}">${ii('data', 16)}${inv('data')}/${c.data}</span>` : '',
   ...Object.entries(c.need || {}).map(([k, n]) => `<span class="${inv(k) >= n ? 'good' : 'bad'}">${ii(k, 16)}${inv(k)}/${n}</span>`)].filter(Boolean).join(' ');
 const siteOpen = site => site.planet < S.open;
+// いま画面に出ている費用（管制塔・改修・製造）に必要な素材の数。自動交易はここまで売らず、AIはここが足りない素材を優先する
+function reserve() {
+  const need = {}, add = c => { for (const [k, n] of Object.entries(c.need || {})) need[k] = Math.max(need[k] || 0, n); };
+  if (S.tower < TOWER_MAX) add(towerCost(S.tower));
+  for (const u of S.units) if (u.rank < RANK_MAX) add(rankCost(u.rank));
+  for (const [k, m] of Object.entries(MODELS)) if (m.tier < S.open) add(buildCost(k, S.units.length));
+  return need;
+}
 
 // ================= 契約（日替わり） =================
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -120,8 +156,11 @@ function ensureBoard() {
   if (S.board?.day === day) return;
   const Rn = seeded(day + S.open), top = S.open - 1, P = PLANETS[top], f = Math.pow(2, top);
   const item = P.res[Math.floor(Rn() * 2)], n1 = 15 + Math.floor(Rn() * 16);
-  const type = ['mine', 'bio', 'scan', 'fight'][Math.floor(Rn() * 4)], n2 = 4 + Math.floor(Rn() * 5);
-  const cp = Math.floor(Rn() * S.open), core = PLANETS[cp].res[2], n3 = 5 + Math.floor(Rn() * 6);
+  // 今いるユニットでこなせる（成功率60%以上）種類から選ぶ
+  const can = k => Object.values(SITES).some(st => st.type === k && siteOpen(st) && S.units.some(u => chanceOf([u], st) >= .6));
+  const types = ['mine', 'bio', 'scan', 'fight'].filter(can), r2 = Rn(), type = types.length ? types[Math.floor(r2 * types.length)] : 'mine', n2 = 4 + Math.floor(Rn() * 5);
+  const cps = Array.from({length: S.open}, (_, i) => i).filter(i => S.units.some(u => chanceOf([u], SITES[`p${i}fight`]) >= .6));
+  const r3 = Rn(), cp = cps.length ? cps[Math.floor(r3 * cps.length)] : -1, core = cp >= 0 ? PLANETS[cp].res[2] : P.res[1 - PLANETS[top].res.indexOf(item)], n3 = cp >= 0 ? 5 + Math.floor(Rn() * 6) : 15 + Math.floor(Rn() * 16);
   S.board = {day, quests: [
     {type: 'deliver', item, n: n1, cr: Math.round(n1 * ITEMS[item].val * 3 + 100 * f), reward: {data: 3 + top * 2}},
     {type: 'missions', mtype: type, n: n2, prog: 0, cr: Math.round(150 * f), reward: {data: 5 + top * 3}},
@@ -158,9 +197,13 @@ function roll(lead) {
   const r = {site: site.id, ids: us.map(u => u.id), names: us.map(u => u.name).join('・'), models: us.map(u => u.model), ok, great: false, items: {}, cr: 0, xp: 0, rare: false, prog: 0, note: ''};
   if (!ok) { r.xp = Math.ceil(site.xp / 4); r.note = pick(NOTES.fail); return r; }
   r.great = Math.random() < GREAT_RATE;
-  const g = r.great ? 2 : 1, ym = yieldMult(us, site);
-  for (const [k, q] of Object.entries(site.out)) r.items[k] = Math.max(1, Math.round(q * ym * g * (site.type === 'boss' ? 1 : .8 + Math.random() * .4)));
-  if (site.cr) r.cr = Math.round(site.cr * (.9 + Math.random() * .2) * g);
+  const g = r.great ? 2 : 1, ym = yieldMult(us, site), again = site.type === 'boss' && S.planets[site.planet].boss;   // 2回目以降の守護個体は報酬控えめ
+  for (const [k, q] of Object.entries(site.out)) {
+    if (again && ITEMS[k].rare) continue;
+    // 解析データは積載や能力の余裕では増えない
+    r.items[k] = k === 'data' ? q * g : Math.max(1, Math.round(q * ym * g * (again ? .3 : site.type === 'boss' ? 1 : .8 + Math.random() * .4)));
+  }
+  if (site.cr) r.cr = Math.round(site.cr * (.9 + Math.random() * .2) * g * (again ? .3 : 1));
   if (site.prog) r.prog = site.prog * (1 + .5 * R('sensor')) * g;
   const dry = S.sites[site.id]?.dry || 0;
   if (site.type !== 'boss' && (dry + 1 >= PITY || Math.random() < RARE_RATE[site.type] * g)) { r.items[site.rare] = (r.items[site.rare] || 0) + 1; r.rare = true; }
@@ -178,7 +221,7 @@ function applyRes(r, rep) {
     if (site.enemy) { const d = S.dex[site.enemy] = S.dex[site.enemy] || {n: 0, fail: 0}; d.n++; }
     const P = S.planets[site.planet];
     if (r.prog) P.prog = Math.min(100, P.prog + r.prog);
-    if (site.type === 'boss' && !P.boss) { P.boss = true; r.bossFirst = true; rep.bosses.push(site.planet); }
+    if (site.type === 'boss' && !P.boss) { P.boss = true; r.bossFirst = true; rep.bosses.push(site.planet); if (site.planet === PLANETS.length - 1) r.ending = rep.ending = true; }
     for (const q of S.board?.quests || []) if (q.type === 'missions' && !q.done && (q.mtype === site.type || (q.mtype === 'fight' && site.type === 'boss'))) q.prog = Math.min(q.n, q.prog + 1);
   } else if (site.enemy) { const d = S.dex[site.enemy] = S.dex[site.enemy] || {n: 0, fail: 0}; d.fail++; }
   S.cr += r.cr; rep.cr += r.cr;
@@ -192,23 +235,23 @@ function applyRes(r, rep) {
   // 惑星の解放: 探査100% かつ 守護個体を撃破
   const P = S.planets[S.open - 1];
   if (S.open < PLANETS.length && P.prog >= 100 && P.boss) { S.open++; r.unlock = S.open - 1; rep.unlocks.push(S.open - 1); }
-  rep.live.push(r);
+  if (rep.live.length < 60) rep.live.push(r);
   S.log.unshift(`${r.names}：${site.name} ${r.ok ? (r.great ? '大成功' : '成功') : '失敗'}${r.rare ? '（レア）' : ''}`);
   S.log.length = Math.min(S.log.length, 40);
 }
 // AI管制: そのユニットに一番合う任務（成功率60%以上）。方針に合う種類を優先
 const FOCUS = {bal: '均等', mine: '採掘重視', bio: '採取重視', scan: '探査重視', fight: '討伐重視'};
-function siteValue(site, us) {
-  let v = Object.entries(site.out).reduce((a, [k, q]) => a + q * (k === 'data' ? 15 : ITEMS[k].val), 0) * yieldMult(us, site) + (site.cr || 0);
+function siteValue(site, us, want) {
+  let v = Object.entries(site.out).reduce((a, [k, q]) => a + q * (k === 'data' ? 15 : ITEMS[k].val) * (inv(k) < (want[k] || 0) ? 2 : 1), 0) * yieldMult(us, site) + (site.cr || 0);
   if (site.type === 'scan' && S.planets[site.planet].prog < 100) v += 120 * Math.pow(2, site.planet);   // 探査中の星は優先
   return v + RARE_RATE[site.type] * ITEMS[site.rare].val;
 }
-function bestSite(u) {
+function bestSite(u, want = reserve()) {
   let best = null, bs = 0;
   for (const site of Object.values(SITES)) {
     if (site.type === 'boss' || !siteOpen(site)) continue;
     const c = chanceOf([u], site); if (c < .6) continue;
-    const sc = c * siteValue(site, [u]) / durOf([u], site) * (S.focus === site.type ? 3 : 1) * (topStat(u) === site.stat ? 1.3 : 1);
+    const sc = c * siteValue(site, [u], want) / durOf([u], site) * (S.focus === site.type ? 3 : 1) * (topStat(u) === site.stat ? 1.3 : 1);
     if (sc > bs) { bs = sc; best = site; }
   }
   return best;
@@ -216,21 +259,21 @@ function bestSite(u) {
 const aiOn = () => R('ai') > 0 && S.ai;
 function aiAssign(at, rep) {
   if (!aiOn()) return false;
-  let sent = false;
+  let sent = false, want = null;
   for (const u of S.units) {
     if (slotsUsed() >= slotsMax()) break;
-    if (u.job || u.done) continue;
-    const site = bestSite(u); if (!site) continue;
+    if (u.job || u.done || u.hold) continue;
+    const site = bestSite(u, want = want || reserve()); if (!site) continue;
     startJob([u.id], site.id, at, false); rep.sent++; sent = true;
   }
   return sent;
 }
-function sellSurplus() {
+function sellSurplus(manual) {
   let g = 0;
-  const mult = R('trade') >= 2 ? 1.3 : 1;
+  const mult = R('trade') >= 2 ? 1.3 : 1, want = reserve();
   for (const [k, n] of Object.entries({...S.inv})) {
-    const it = ITEMS[k]; if (!it.val || it.rare) continue;
-    const sell = n - S.keep; if (sell > 0) { addInv(k, -sell); g += Math.round(sell * it.val * mult); }
+    const it = ITEMS[k]; if (!it.val || (it.rare && !manual)) continue;
+    const sell = n - Math.max(it.rare ? 10 : S.keep, want[k] || 0); if (sell > 0) { addInv(k, -sell); g += Math.round(sell * it.val * mult); }
   }
   S.cr += g; return g;
 }
@@ -242,12 +285,12 @@ function tick(t, rep) {
       if (!u.job || u.job.leader !== undefined) continue;
       let guard = 0;
       while (u.job && u.job.end <= t && guard++ < 5000) {
-        const r = roll(u), endAt = u.job.end, site = u.job.site, party = u.job.party, loop = u.job.loop && R('loop') > 0;
+        const r = roll(u), endAt = u.job.end, site = u.job.site, party = u.job.party, loop = u.job.loop && R('loop') > 0 && SITES[site].type !== 'boss';
         for (const m of squadOf(u)) m.job = null;
         changed = any = true;
         if (loop || aiOn()) {
           applyRes(r, rep);
-          if (loop && party.every(id => { const m = unitById(id); return m && !m.job && !m.done; })) startJob(party, site, endAt, true);
+          if (loop && party.every(id => { const m = unitById(id); return m && !m.job && !m.done && !m.hold; })) startJob(party, site, endAt, true);
           else aiAssign(endAt, rep);
         } else u.done = r;
       }
@@ -255,13 +298,14 @@ function tick(t, rep) {
     if (aiAssign(t, rep)) changed = any = true;
     if (!any) break;
   }
-  if (aiOn()) for (const q of S.board?.quests || []) if (questReady(q)) { questDo(q); rep.quests++; changed = true; }
-  if (R('trade') && t - S.tradeAt >= TRADE_EVERY) { S.tradeAt = t; const g = sellSurplus(); if (g) { rep.sold += g; changed = true; } }
+  // AIは任務回数の契約と、残す数を超えている分の納品だけを自動で済ませる
+  if (aiOn()) for (const q of S.board?.quests || []) if (questReady(q) && (q.type === 'missions' || inv(q.item) - q.n >= Math.max(S.keep, reserve()[q.item] || 0))) { questDo(q); rep.quests++; changed = true; }
+  if (R('trade') && S.tradeOn && t - S.tradeAt >= TRADE_EVERY) { S.tradeAt = t; const g = sellSurplus(); if (g) { rep.sold += g; changed = true; } }
   return changed;
 }
 // 起動時・復帰時の追いつき処理（放置上限つき）
 function catchUp() {
-  const t = now(), gap = t - S.lastSeen, cap = capMs();
+  const t = now(), gap = Math.max(0, t - S.lastSeen), cap = capMs();
   if (gap > cap) {   // 上限を超えた分の時間は、なかったことにする
     const ex = gap - cap;
     for (const u of S.units) if (u.job) { u.job.start += ex; u.job.end += ex; }
@@ -271,7 +315,7 @@ function catchUp() {
   aiAssign(t - Math.min(gap, cap), rep);   // 待機していたユニットは留守にした時点から動いていた扱い
   tick(t, rep);
   save(); render();
-  if (gap > 30000 && (rep.n || rep.sold)) showReportModal(rep, `おかえりなさい（${fmtGap(Math.min(gap, cap))}）`);
+  if (gap > 30000 && (rep.n || rep.sold)) showReportModal(rep, `おかえりなさい（${fmtGap(Math.min(gap, cap))}）`, gap > cap ? `放置の上限（${cap / 3600e3}時間）を超えた分は進んでいません。研究「長期稼働プログラム」で延ばせます。` : '');
   else announceLive(rep);
 }
 const fmtGap = ms => { const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3); return (h ? h + '時間' : '') + m + '分'; };
@@ -301,6 +345,14 @@ function viewBase() {
   let h = `<div class="card status"><div class="row"><div class="grow">${ui('slot', 18)} 管制枠 <b class="num">${used}/${mx}</b><div class="slots">${Array.from({length: mx}, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')}</div></div>
     ${R('ai') ? `<button class="btn ${S.ai ? 'on' : ''}" data-act="ai">${ui('ai', 16)} AI管制 ${S.ai ? 'ON' : 'OFF'}</button>` : ''}</div>
     ${R('ai') && S.ai ? `<div class="seg" style="margin-top:6px">${Object.entries(FOCUS).map(([k, n]) => `<button class="btn sm ${S.focus === k ? 'on' : ''}" data-act="focus" data-id="${k}">${n}</button>`).join('')}</div>` : ''}</div>`;
+  // はじめの手引き（全部済んだら消える）
+  const steps = [
+    [S.missions > 0, '待機中のユニットをタップして、採掘か採取に出撃させる'],
+    [S.units.some(u => u.model === 'scout'), '工場でスカウトを製造する（探査が得意）'],
+    [inv('data') > 0 || R('loop') > 0, 'スカウトを「探査」に出して解析データを集める'],
+    [R('loop') > 0, '研究タブで「自動反復」を研究する（以後は放っておける）'],
+  ];
+  if (S.open === 1 && steps.some(x => !x[0])) h += `<div class="card hint">${h2('star', 'はじめの手引き')}${steps.map(([ok, txt]) => `<div class="small ${ok ? 'good' : ''}">${ok ? ui('check', 14) : '・'} ${txt}</div>`).join('')}</div>`;
   // 帰還報告
   const done = S.units.filter(u => u.done);
   if (done.length) {
@@ -316,19 +368,20 @@ function viewBase() {
     const site = SITES[u.job.site], us = squadOf(u);
     h += `<div class="card"><div class="row"><div class="imgs">${us.map(m => unitImg(m.model, 48)).join('')}</div><div class="grow"><div>${typeTag(site)} <b>${site.name}</b></div>
       <div class="sub">${PLANETS[site.planet].name}／<span data-status="${u.id}">${jobStatus(u, t)}</span></div><div class="sub">${us.map(m => m.name).join('・')}</div></div>
-      <div class="right"><span class="num small" data-left="${u.job.end}"></span>${R('loop') ? `<button class="btn sm ${u.job.loop ? 'on' : ''}" data-act="loop" data-id="${u.id}">${ui('loop', 14)} 反復</button>` : ''}</div></div>${bar(u.job.start, u.job.end)}</div>`;
+      <div class="right"><span class="num small" data-left="${u.job.end}"></span>${R('loop') && site.type !== 'boss' ? `<button class="btn sm ${u.job.loop ? 'on' : ''}" data-act="loop" data-id="${u.id}">${ui('loop', 14)} 反復</button>` : ''}<button class="btn sm" data-act="recall" data-id="${u.id}">呼び戻す</button></div></div>${bar(u.job.start, u.job.end)}</div>`;
   }
   // 待機中
   const idle = S.units.filter(u => !u.job && !u.done);
-  h += h2('base', `待機中（${idle.length}）`);
-  h += `<div class="grid">${idle.map(u => `<button class="ucard" data-act="sendUnit" data-id="${u.id}">${unitImg(u.model, 72)}<b>${u.name}</b><span class="sub">Lv${u.lv}${u.rank ? '・改' + u.rank : ''}　${STATS[topStat(u)]}${Math.round(stat(u, topStat(u)))}</span></button>`).join('') || '<span class="sub">全員出撃中</span>'}</div>`;
+  const held = aiOn() && idle.some(u => u.hold);
+  h += h2('base', `待機中（${idle.length}）`, held ? '<button class="btn sm" data-act="unhold">待機指示を解除してAIに任せる</button>' : '');
+  h += `<div class="grid">${idle.map(u => `<button class="ucard" data-act="sendUnit" data-id="${u.id}">${unitImg(u.model, 72)}<b>${u.name}</b><span class="sub">Lv${u.lv}${u.rank ? '・改' + u.rank : ''}　${STATS[topStat(u)]}${Math.round(stat(u, topStat(u)))}</span>${u.hold && aiOn() ? '<span class="tag">待機指示</span>' : ''}</button>`).join('') || '<span class="sub">全員出撃中</span>'}</div>`;
   h += viewBoard();
   // 資源
   const have = Object.keys(S.inv).filter(k => S.inv[k] > 0);
   h += h2('factory', '資源');
   h += `<div class="card">` + (have.length ? PLANETS.map((P, i) => { const ks = P.res.filter(k => inv(k)); return ks.length ? `<div class="invrow">${planetImg(i, 18)}${ks.map(k => `<span class="chip ${ITEMS[k].rare ? 'r' : ''}">${ii(k)} ${ITEMS[k].name} <b class="num">${fmt(inv(k))}</b></span>`).join('')}</div>` : ''; }).join('') : '<span class="sub">まだ何もありません</span>')
     + (inv('data') ? `<div class="invrow"><span class="chip">${ii('data')} 解析データ <b class="num">${fmt(inv('data'))}</b></span></div>` : '')
-    + `<button class="btn" style="margin-top:6px;width:100%" data-act="sell">${ui('trade', 16)} 余りを売る（各${S.keep}個は残す・希少品は売らない）</button></div>`;
+    + `<button class="btn" style="margin-top:6px;width:100%" data-act="sell">${ui('trade', 16)} 余りを売る（各${S.keep}個と、製造・改修に要る分は残す）</button></div>`;
   return h;
 }
 function viewBoard() {
@@ -362,12 +415,12 @@ function viewFactory() {
       ${locked ? `<div class="sub">${ui('lock', 14)} ${PLANETS[m.tier].name}に到達すると製造できます</div>` :
       `<div class="row"><div class="grow small">${costHtml(c)}</div><button class="btn pri" data-act="build" data-id="${k}" ${canPay(c) ? '' : 'disabled'}>製造</button></div>`}</div>`;
   }
-  h += h2('up', '改修（ランクを上げると全能力+40%）');
+  h += h2('up', '改修（全能力+40%／任務中でもできる）');
   for (const u of S.units) {
-    const c = u.rank < RANK_MAX ? rankCost(u.rank) : null, busy = u.job || u.done;
+    const c = u.rank < RANK_MAX ? rankCost(u.rank) : null;
     h += `<div class="card"><div class="row">${unitImg(u.model, 72)}<div class="grow"><b>${u.name}</b> <span class="tag">Lv${u.lv}</span><span class="tag">改${u.rank}</span>
       <div class="bar"><i style="width:${u.lv >= LV_MAX ? 100 : u.xp / needXp(u.lv) * 100}%;background:var(--acc)"></i></div>${statBars(u)}</div></div>
-      ${c ? `<div class="row"><div class="grow small">${costHtml(c)}</div><button class="btn pri" data-act="rank" data-id="${u.id}" ${canPay(c) && !busy ? '' : 'disabled'}>${busy ? '任務中' : '改修'}</button></div>` : '<div class="sub good">改修は最大です</div>'}</div>`;
+      ${c ? `<div class="row"><div class="grow small">${costHtml(c)}</div><button class="btn pri" data-act="rank" data-id="${u.id}" ${canPay(c) ? '' : 'disabled'}>改修</button></div>` : '<div class="sub good">改修は最大です</div>'}</div>`;
   }
   return h;
 }
@@ -402,7 +455,8 @@ function viewSet() {
   const C = Sound.cfg;
   let h = h2('gear', 'サウンド') + `<div class="seg"><button class="btn ${C.bgm ? 'on' : ''}" data-act="snd" data-k="bgm">BGM ${C.bgm ? 'ON' : 'OFF'}</button><button class="btn ${C.sfx ? 'on' : ''}" data-act="snd" data-k="sfx">効果音 ${C.sfx ? 'ON' : 'OFF'}</button></div>
   <div class="row" style="margin-top:6px"><span class="small">音量</span><input id="vol" class="grow" type="range" min="0" max="1" step="0.05" value="${C.vol}"></div>`;
-  h += h2('trade', '売るときに残す数（各資源）') + `<div class="seg">${[20, 50, 100, 200].map(n => `<button class="btn ${S.keep === n ? 'on' : ''}" data-act="keep" data-n="${n}">${n}個</button>`).join('')}</div>`;
+  if (R('trade')) h += h2('trade', '自動交易') + `<div class="seg"><button class="btn ${S.tradeOn ? 'on' : ''}" data-act="trade">自動交易 ${S.tradeOn ? 'ON' : 'OFF'}</button></div>`;
+  h += h2('trade', '売るときに残す数（各資源）') + `<div class="sub" style="margin-bottom:5px">製造・改修・管制塔に要る分は、これとは別に残します。</div><div class="seg">${KEEPS.map(n => `<button class="btn ${S.keep === n ? 'on' : ''}" data-act="keep" data-n="${n}">${n}個</button>`).join('')}</div>`;
   h += h2('clock', '放置の上限') + `<div class="card small">アプリを閉じていても最大 ${capMs() / 3600e3} 時間分まで進みます。</div>
   ${h2('dex', 'セーブデータ（この端末のブラウザ内に保存）')}
   <div class="seg"><button class="btn" data-act="export">書き出し（コピー）</button><button class="btn" data-act="import">読み込み</button><button class="btn danger" data-act="reset">最初から</button></div>
@@ -423,13 +477,16 @@ function render() {
   updateBars();
 }
 // 時間経過による再描画。指が触れている間は遅らせ、設定タブでは入力欄を守るため本体を描き直さない
-let pointerDown = false, pendingRender = false;
+let pointerDown = false, pendingRender = false, lastRender = 0, lastScroll = 0;
 function requestRender() {
-  if (pointerDown) { pendingRender = true; return; }
+  // 指が触れている間・スクロール直後・前回から2秒以内は見送って、次の機会にまとめて描く
+  if (pointerDown || now() - lastScroll < 400 || now() - lastRender < 2000) { pendingRender = true; return; }
+  pendingRender = false; lastRender = now();
   if (tab === 'set') renderHeader(); else render();
 }
+window.addEventListener('scroll', () => { lastScroll = now(); }, {passive: true});
 document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
-const release = () => { pointerDown = false; if (pendingRender) { pendingRender = false; setTimeout(requestRender, 60); } };
+const release = () => { pointerDown = false; };
 document.addEventListener('pointerup', release, true);
 document.addEventListener('pointercancel', release, true);
 function updateBars() {
@@ -459,9 +516,10 @@ function lootHtml(items, start) {
     return `<div class="loot ${it.rare ? 'rarebox' : ''}" style="animation-delay:${d.toFixed(2)}s">${ii(k, 22)} ${it.name} <b class="num">×${n}</b></div>`;
   }).join('');
 }
+const ENDING = `<div>${ui('star', 20)} 全星域の開拓を達成！<div class="sub">古代守護機は沈黙し、オルディアの遺跡に灯がともった。<br>ここから先は、のんびり艦隊を育てましょう。</div></div>`;
 function showResultModal(r) {
   const site = SITES[r.site], n = Object.keys(r.items).length, end = .5 + n * .2 + (r.rare ? .6 : 0);
-  if ((r.rare || r.great || r.unlock !== undefined) && navigator.vibrate) navigator.vibrate([60, 40, 120]);
+  if ((r.bossFirst || r.unlock !== undefined) && navigator.vibrate) navigator.vibrate([60, 40, 120]);
   Sound.sfx(r.ok ? 'ok' : 'fail'); if (r.rare || r.great || r.bossFirst) setTimeout(() => Sound.sfx('rare'), 700);
   openModal(`<div class="reveal"><div class="qc ${r.ok ? (r.great ? 'great' : '') : 'ng'}">${r.ok ? (r.great ? '大成功！' : '任務成功') : '任務失敗'}</div>
     <div class="imgs big">${site.enemy ? `<span class="vs">${enemyImg(site.enemy, 90, r.ok ? 'down' : '')}</span>` : ''}${r.models.map(m => unitImg(m, 110, 'bob')).join('')}</div>
@@ -472,9 +530,10 @@ function showResultModal(r) {
     ${r.rare ? delayed(`${ui('star', 20)} 希少資源を発見！`, end, 'rarebox') : ''}
     ${r.bossFirst ? delayed(`${ui('sword', 20)} 守護個体を撃破！`, end + .2, 'gold') : ''}
     ${r.unlock !== undefined ? delayed(`${planetImg(r.unlock, 36)} 新しい星への航路が開いた：${PLANETS[r.unlock].name}`, end + .5, 'gold') : ''}
+    ${r.ending ? delayed(ENDING, end + .7, 'gold') : ''}
     <button class="btn pri wide" data-act="close">OK</button></div>`);
 }
-function showReportModal(rep, title) {
+function showReportModal(rep, title, note = '') {
   if (rep.n) Sound.sfx(rep.rares || rep.greats || rep.unlocks.length ? 'rare' : 'ok');
   let d = .5 + Object.keys(rep.items).length * .15;
   const next = () => (d += .35);
@@ -489,19 +548,23 @@ function showReportModal(rep, title) {
     ${rep.rares ? delayed(`${ui('star', 16)} 希少資源 ×${rep.rares}！`, next(), 'rarebox') : ''}
     ${rep.bosses.length ? delayed(`${ui('sword', 16)} 守護個体を撃破：${rep.bosses.map(i => ENEMIES['b' + i].name).join('、')}`, next(), 'gold') : ''}
     ${rep.unlocks.length ? delayed(`${ui('planet', 16)} 新しい星：${rep.unlocks.map(i => PLANETS[i].name).join('、')}`, next(), 'gold') : ''}
+    ${rep.ending ? delayed(ENDING, next(), 'gold') : ''}
+    ${note ? `<div class="sub" style="margin-top:8px">${note}</div>` : ''}
     <button class="btn pri wide" data-act="close">受け取る</button></div>`);
 }
 // 起動中に届いた結果: 普通の結果はトースト（最大3件）、特別な結果は1件だけ演出つきで見せる
 function announceLive(rep) {
   if (rep.sold) { toast(`${ui('trade', 16)} 自動交易 +${fmt(rep.sold)}`); Sound.sfx('coin'); }
   if (rep.quests) { toast(`${ui('contract', 16)} AIが契約を納品しました`, true); Sound.sfx('quest'); }
-  const special = rep.live.filter(r => r.rare || r.great || r.bossFirst || r.unlock !== undefined);
+  // 大きな出来事（守護個体の初撃破・新しい星）だけ演出つき。他はトースト
+  const special = rep.live.filter(r => r.bossFirst || r.unlock !== undefined || r.ending);
   const shown = special.length && !modalOpen() ? special[special.length - 1] : null;
   if (shown) showResultModal(shown);
   for (const i of rep.unlocks) if (shown?.unlock !== i) toast(`${ui('planet', 16)} 新しい星への航路：${PLANETS[i].name}`, true);
   const normal = rep.live.filter(r => r !== shown);
-  normal.slice(0, 3).forEach(r => toast(`${unitImg(r.models[0], 20)} ${SITES[r.site].name} ${r.ok ? '成功' : '失敗'}${Object.keys(r.items).length ? ' ' + Object.entries(r.items).map(([k, n]) => ii(k, 14) + n).join(' ') : ''}`, r.rare));
-  if (normal.length > 3) toast(`ほか ${normal.length - 3} 件の帰還`);
+  if (normal.length <= 2) normal.forEach(r => toast(`${unitImg(r.models[0], 20)} ${SITES[r.site].name} ${r.ok ? (r.great ? '大成功' : '成功') : '失敗'}${Object.keys(r.items).length ? ' ' + Object.entries(r.items).map(([k, n]) => ii(k, 14) + n).join(' ') : ''}`, r.rare || r.great));
+  else toast(`${ui('check', 14)} ${normal.length}件の任務が帰還${normal.some(r => r.rare) ? '（希少資源あり！）' : ''}`, normal.some(r => r.rare));
+  if (normal.some(r => r.rare)) Sound.sfx('rare');
   for (const l of rep.lv) toast(`${ui('up', 14)} レベルアップ ${l}`, true);
   if (rep.lv.length) Sound.sfx('level');
 }
@@ -589,19 +652,28 @@ const actions = {
   go() {
     const site = SITES[draft.site], us = draft.members.map(unitById);
     if (!site || !siteOpen(site) || !us.length || us.some(u => !u || u.job || u.done) || us.length > slotsMax() - slotsUsed()) return false;
+    for (const u of us) u.hold = false;
     startJob(draft.members, site.id, now(), R('loop') > 0 && site.type !== 'boss');
     closeModal(); toast(`${ui('map', 16)} ${us.map(u => u.name).join('・')}が出撃：${site.name}`); Sound.sfx('pop');
     draft = {members: [], site: null, planet: 0};
   },
   planet(el) { const i = +el.dataset.i; if (i < S.open) { draft = {members: [], site: null, planet: i}; planetModal(i); } return false; },
-  loop(el) { const u = unitById(+el.dataset.id); if (u?.job) u.job.loop = !u.job.loop; },
+  loop(el) { const u = unitById(+el.dataset.id); if (u?.job && SITES[u.job.site].type !== 'boss') u.job.loop = !u.job.loop; },
+  // 呼び戻す: 任務を取りやめて即帰還（成果なし）。AI管制の対象外になる
+  recall(el) {
+    const u = unitById(+el.dataset.id); if (!u?.job || u.job.leader !== undefined) return;
+    const us = squadOf(u); for (const m of us) { m.job = null; m.hold = true; }
+    toast(`${us.map(m => m.name).join('・')}を呼び戻しました${aiOn() ? '（AIの対象外）' : ''}`);
+  },
+  unhold() { for (const u of S.units) u.hold = false; aiAssign(now(), newReport()); },
+  trade() { S.tradeOn = !S.tradeOn; S.tradeAt = now(); },
   ai() { S.ai = !S.ai; if (S.ai) aiAssign(now(), newReport()); },
   focus(el) { S.focus = el.dataset.id; },
   quest(el) {
     const q = S.board?.quests[+el.dataset.i]; if (!q || !questReady(q)) return;
     questDo(q); toast(`${ui('contract', 16)} 契約達成！ ${rewardHtml(q)}`, true); Sound.sfx('quest');
   },
-  sell() { const g = sellSurplus(); toast(g ? `${ii('cr', 16)} +${fmt(g)} で売却` : '売る余りはありません'); if (g) Sound.sfx('coin'); },
+  sell() { const g = sellSurplus(true); toast(g ? `${ii('cr', 16)} +${fmt(g)} で売却` : '売る余りはありません'); if (g) Sound.sfx('coin'); },
   build(el) {
     const k = el.dataset.id, m = MODELS[k]; if (!m || m.tier >= S.open) return;
     const c = buildCost(k, S.units.length); if (!canPay(c)) return;
@@ -609,7 +681,7 @@ const actions = {
     toast(`${unitImg(k, 24)} ${u.name}が完成！`, true); Sound.sfx('forge');
   },
   rank(el) {
-    const u = unitById(+el.dataset.id); if (!u || u.job || u.done || u.rank >= RANK_MAX) return;
+    const u = unitById(+el.dataset.id); if (!u || u.rank >= RANK_MAX) return;
     const c = rankCost(u.rank); if (!canPay(c)) return;
     pay(c); u.rank++; toast(`${ui('up', 16)} ${u.name}を改修：改${u.rank}`, true); Sound.sfx('forge'); if (navigator.vibrate) navigator.vibrate(40);
   },
@@ -634,7 +706,7 @@ const actions = {
     return false;
   },
   import() {
-    try { const o = normalize(JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim()))))); o.lastSeen = now(); S = o; save(); toast('読み込みました', true); }
+    try { const o = normalize(JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim()))))); o.lastSeen = now(); const old = S; S = o; try { ensureBoard(); VIEWS.base(); } catch (e) { S = old; throw e; } save(); toast('読み込みました', true); }
     catch (e) { toast('読み込み失敗：文字列を確認してください'); return false; }
   },
   reset() { if (confirm('本当に最初からやり直しますか？')) { S = fresh(); ensureBoard(); save(); tab = 'base'; } },
@@ -661,7 +733,12 @@ window.Game = {get S() { return S; }, mapInfo, mapTap, chanceOf, stat, SITES};
 // ================= 起動 =================
 document.querySelectorAll('[data-ui]').forEach(el => el.outerHTML = ui(el.dataset.ui, 20));
 S = load();
-catchUp();
+try { catchUp(); }
+catch (e) {   // それでも描けないデータなら退避して新しく始める
+  console.error(e);
+  try { localStorage.setItem(SAVE_KEY + '-broken-' + now(), JSON.stringify(S)); } catch (_) {}
+  S = fresh(); bootMsg = 'セーブデータが読めなかったため新しく始めました（元のデータは退避済み）'; catchUp();
+}
 if (bootMsg) toast(bootMsg);
 setInterval(() => {
   const t = now();
@@ -670,7 +747,8 @@ setInterval(() => {
   const changed = tick(t, rep);
   S.lastSeen = t;
   if (S.board?.day !== today()) { ensureBoard(); requestRender(); }
-  if (changed) { announceLive(rep); requestRender(); save(); } else updateBars();
+  if (changed) { announceLive(rep); requestRender(); save(); } else if (pendingRender) requestRender();
+  updateBars();
 }, 500);
 setInterval(save, 5000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else catchUp(); });

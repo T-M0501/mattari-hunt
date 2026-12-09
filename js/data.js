@@ -41,7 +41,7 @@ const ITEMS = {
 };
 PLANETS.forEach((p, i) => p.res.forEach((k, j) => {
   ITEMS[k].planet = i; ITEMS[k].rare = j === 3;
-  ITEMS[k].val = Math.round([3, 3, 8, 80][j] * Math.pow(2, i));   // 売値（クレジット）
+  ITEMS[k].val = Math.round([3, 3, 8, 80][j] * Math.pow(3, i));   // 売値（クレジット）。遠い星ほど高く売れる
 }));
 ITEMS.data.val = 0;
 
@@ -70,15 +70,15 @@ const SITE_NAMES = {
   scan: ['未踏の高原','砂に埋もれた遺構','氷の大峡谷','火口の縁','嵐の目','中央遺跡'],
 };
 const SITES = {};
-const DUR = [30, 60, 150, 360, 900, 1800];   // 惑星ごとの基本所要秒
+const DUR = [30, 90, 240, 600, 1200, 2400];   // 惑星ごとの基本所要秒
 PLANETS.forEach((p, i) => {
   const f = Math.pow(1.9, i), [ore, bio, core, gem] = p.res, d = DUR[i];
-  const add = (id, o) => SITES[id] = {id, planet:i, xp:Math.round(4 * Math.pow(1.8, i)), ...o};
+  const add = (id, o) => SITES[id] = {id, planet:i, xp:Math.round(4 * Math.pow(2.4, i)), ...o};
   add(`p${i}mine`, {type:'mine', stat:'mine', name:SITE_NAMES.mine[i], req:Math.round(6*f), dur:d, out:{[ore]:3}, rare:gem});
   add(`p${i}bio`,  {type:'bio', stat:'bio', name:SITE_NAMES.bio[i], req:Math.round(6*f), dur:Math.round(d*1.1), out:{[bio]:3}, rare:gem});
-  add(`p${i}scan`, {type:'scan', stat:'scan', name:SITE_NAMES.scan[i], req:Math.round(6*f), dur:Math.round(d*1.3), out:{data:2*(i+1)}, rare:gem, prog:100 / (5 + 2*i)});
-  add(`p${i}fight`,{type:'fight', stat:'combat', enemy:'e'+i, name:ENEMIES['e'+i].name+'の討伐', req:Math.round(8*f), dur:Math.round(d*1.5), out:{[core]:2}, cr:Math.round(30*Math.pow(2.1, i)), rare:gem});
-  add(`p${i}boss`, {type:'boss', stat:'combat', enemy:'b'+i, name:ENEMIES['b'+i].name+'（守護個体）', req:Math.round(16*f), dur:Math.round(d*2), out:{[core]:5, [gem]:1}, cr:Math.round(120*Math.pow(2.1, i)), rare:gem});
+  add(`p${i}scan`, {type:'scan', stat:'scan', name:SITE_NAMES.scan[i], req:Math.round(6*f), dur:Math.round(d*1.3), out:{data:2*(i+1)}, rare:gem, prog:100 / (10 + 6*i)});
+  add(`p${i}fight`,{type:'fight', stat:'combat', enemy:'e'+i, name:ENEMIES['e'+i].name+'の討伐', req:Math.round((i ? 8 : 6)*f), dur:Math.round(d*1.5), out:{[core]:2}, cr:Math.round(30*Math.pow(3, i)), rare:gem});
+  add(`p${i}boss`, {type:'boss', stat:'combat', enemy:'b'+i, name:ENEMIES['b'+i].name+'（守護個体）', req:Math.round(18*f), dur:Math.round(d*2), out:{[core]:5, [gem]:1}, cr:Math.round(120*Math.pow(3, i)), rare:gem});
 });
 const TYPE_NAMES = {mine:'採掘', bio:'採取', scan:'探査', fight:'討伐', boss:'守護個体'};
 const RARE_RATE = {mine:.04, bio:.04, scan:.06, fight:.08, boss:0}, PITY = 25, GREAT_RATE = .08;
@@ -87,19 +87,19 @@ const RARE_RATE = {mine:.04, bio:.04, scan:.06, fight:.08, boss:0}, PITY = 25, G
 // 管制塔: 同時に任務へ出せるユニット数 = 2 + Lv
 const TOWER_MAX = 8;
 const towerCost = l => {
-  const p = Math.min(5, Math.floor(l * .7)), [ore, bio] = PLANETS[p].res;
-  return {cr: Math.round(200 * Math.pow(2, l)), need: {[ore]: 15 + 10 * l, [bio]: 8 + 5 * l}};
+  const p = Math.min(5, Math.floor(l * .75)), [ore, bio] = PLANETS[p].res;
+  return {cr: Math.round(250 * Math.pow(2.2, l)), need: {[ore]: 15 + 15 * l, [bio]: 8 + 8 * l}};
 };
 // 研究（解析データ＋クレジット）。lv ごとの費用
 const RESEARCH = [
   {id:'loop', n:'自動反復', max:1, cost:[{data:6, cr:200}], d:['帰還したユニットが、報告を自動で済ませて同じ任務に再出発する（任務ごとに切替可）']},
-  {id:'speed', n:'推進系の改良', max:3, cost:[{data:15, cr:400}, {data:60, cr:3000}, {data:250, cr:20000}], d:['所要時間 -10%','所要時間 -19%','所要時間 -27%']},
-  {id:'cargo', n:'積載系の改良', max:3, cost:[{data:15, cr:400}, {data:60, cr:3000}, {data:250, cr:20000}], d:['収穫量 +15%','収穫量 +30%','収穫量 +45%']},
-  {id:'sensor', n:'解析アルゴリズム', max:2, cost:[{data:25, cr:800}, {data:120, cr:8000}], d:['探査の進み +50%','探査の進み +100%']},
-  {id:'offline', n:'長期稼働プログラム', max:3, cost:[{data:20, cr:500}, {data:90, cr:5000}, {data:350, cr:30000}], d:['放置の上限 4時間','放置の上限 8時間','放置の上限 12時間']},
-  {id:'ai', n:'AI管制', max:1, cost:[{data:60, cr:2500}], d:['手の空いたユニットに、能力が一番合う任務を自動で割り当てる（守護個体は除く）']},
-  {id:'trade', n:'自動交易', max:2, cost:[{data:40, cr:1500}, {data:200, cr:15000}], d:['10分ごとに余った資源を自動で売る','売値 ×1.3']},
-  {id:'tactics', n:'戦術データリンク', max:2, cost:[{data:80, cr:3000}, {data:300, cr:25000}], d:['部隊の戦闘力 +15%','部隊の戦闘力 +30%']},
+  {id:'speed', n:'推進系の改良', max:3, cost:[{data:15, cr:400}, {data:180, cr:3000}, {data:750, cr:20000}], d:['所要時間 -10%','所要時間 -19%','所要時間 -27%']},
+  {id:'cargo', n:'積載系の改良', max:3, cost:[{data:15, cr:400}, {data:180, cr:3000}, {data:750, cr:20000}], d:['収穫量 +15%','収穫量 +30%','収穫量 +45%']},
+  {id:'sensor', n:'解析アルゴリズム', max:2, cost:[{data:25, cr:800}, {data:360, cr:8000}], d:['探査の進み +50%','探査の進み +100%']},
+  {id:'offline', n:'長期稼働プログラム', max:3, cost:[{data:20, cr:500}, {data:270, cr:5000}, {data:1000, cr:30000}], d:['放置の上限 4時間','放置の上限 8時間','放置の上限 12時間']},
+  {id:'ai', n:'AI管制', max:1, cost:[{data:60, cr:2500}], d:['手の空いたユニットに、能力が一番合う任務を自動で割り当てる（守護個体は除く。任務中のユニットを「呼び戻す」とAIの対象外になる）']},
+  {id:'trade', n:'自動交易', max:2, cost:[{data:40, cr:1500}, {data:600, cr:15000}], d:['10分ごとに余った資源を自動で売る','売値 ×1.3']},
+  {id:'tactics', n:'戦術データリンク', max:2, cost:[{data:80, cr:3000}, {data:900, cr:25000}], d:['部隊の戦闘力 +15%','部隊の戦闘力 +30%']},
 ];
 // ユニット製造: tier の惑星の鉱石・生物資源。持っている数が多いほど高くなる
 const buildCost = (model, owned) => {
@@ -109,10 +109,10 @@ const buildCost = (model, owned) => {
 // 改修（ランク）: 能力 +40%/ランク。素材はランクに応じた惑星のもの
 const RANK_MAX = 10;
 const rankCost = r => {
-  const p = Math.min(5, Math.floor(r / 2)), [ore, bio, core, gem] = PLANETS[p].res, need = {[ore]: 6 + 3 * r, [core]: 2 + r};
+  const p = Math.min(5, Math.floor(r * .6)), [ore, bio, core, gem] = PLANETS[p].res, need = {[ore]: 6 + 3 * r, [core]: 2 + r};
   if (r % 2 === 1) need[bio] = 4 + 2 * r;
-  if (r === 4 || r === 9) need[gem] = 1;
-  return {cr: Math.round(80 * Math.pow(1.8, r)), need};
+  if (r >= 2 && r % 2 === 0 || r === 9) need[gem] = r === 9 ? 3 : 1;
+  return {cr: Math.round(150 * Math.pow(2.1, r)), need};
 };
 const LV_MAX = 40;
 const needXp = lv => Math.round(10 * Math.pow(1.28, lv - 1));

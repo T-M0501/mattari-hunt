@@ -69,7 +69,7 @@ img.planet{display:inline-block;flex:none;width:auto;vertical-align:middle}
 .scene canvas{border:1px solid var(--line);border-radius:4px;touch-action:manipulation;cursor:pointer;box-shadow:0 0 24px #0008}
 .pl{cursor:pointer}
 .log div{padding:3px 0;border-bottom:1px dashed #1c2e4a;font-size:12.5px}
-#toasts{position:fixed;top:56px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:40;pointer-events:none}
+#toasts{position:fixed;bottom:calc(70px + env(safe-area-inset-bottom));left:0;right:0;display:flex;flex-direction:column-reverse;align-items:center;gap:5px;z-index:40;pointer-events:none}
 .toast{display:flex;align-items:center;gap:5px;background:#0a1424f2;border:1px solid var(--line);padding:6px 12px;font-size:13px;border-radius:4px;animation:tin .25s ease-out,tout .3s 2.7s forwards;box-shadow:0 4px 14px #0008}
 .toast img.unit{display:inline-block}
 .toast.gold{color:var(--gold);border-color:#8a6a2a}
@@ -88,3 +88,5 @@ img.planet{display:inline-block;flex:none;width:auto;vertical-align:middle}
 .qc.great{background:linear-gradient(90deg,#ffe08a,#ffb030)}.qc.ng{background:#56627a;color:#e4f0ff}
 textarea{width:100%;height:80px;background:#060c18;color:var(--ink);border:1px solid var(--line);font-size:11px;margin-top:6px}
 input[type=range]{accent-color:var(--acc)}
+.hint h2{margin-top:0}.hint div{padding:2px 0}
+.ucard .tag{margin:2px 0 0}
