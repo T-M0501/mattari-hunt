@@ -55,3 +55,5 @@ input[type=range]{accent-color:var(--acc)}
 .souv{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
 .sv{font:inherit;background:#15120d;border:0;color:var(--ink);padding:7px 2px;font-size:24px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .sv small{font-size:11px;color:var(--sub)}
+.floaty{position:absolute;z-index:35;transform:translateX(-50%);pointer-events:none;font-size:15px;color:#fff;text-shadow:0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000;animation:floaty 1.2s steps(8) forwards}
+@keyframes floaty{to{transform:translate(-50%,-36px);opacity:0}}

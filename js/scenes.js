@@ -40,7 +40,9 @@ function grass(x, w, h, seed) {
 }
 
 // ======================= 村 =======================
-const VW = 192, VH = 144;
+const VW = 192, VH = 208;
+// 村はずれの採集ポイント（岩3・木3・草むら2）の位置
+const NODE_POS = {rock: [[72,160],[94,176],[72,188]], tree: [[116,142],[150,146],[132,172]], forage: [[170,188],[104,192]]};
 // 畑の配置: 4列ずつ、右側に広がる
 function fieldLayout(n) {
   const cols = Math.min(4, n), rows = Math.ceil(n / 4);
@@ -65,15 +67,16 @@ function houses(nHunters) {
   return list;
 }
 function bakeVillage(S) {
-  const n = S.plots.length, hs = S.hunters.length, key = `v${n}-${hs}`;
+  const n = S.plots.length, hs = S.hunters.length, key = `v${n}-${hs}-${VH}`;
   return bake(key, VW, VH, x => {
     grass(x, VW, VH, 7);
     const L = fieldLayout(n);
     dirtPatch(x, L.x0, L.y0, L.cols + 2, L.rows + 2);
     // 木とやぶ（枠の装飾）
-    part(x, 'village', 64, 96, 32, 32, VW - 34, VH - 36);
-    part(x, 'village', 64, 80, 16, 16, 4, VH - 20);
-    part(x, 'village', 80, 80, 16, 16, 100, VH - 18);
+    part(x, 'village', 64, 80, 16, 16, 4, 124);
+    part(x, 'village', 80, 80, 16, 16, 100, 118);
+    // 村はずれ: 鉱山の入口
+    part(x, 'village', 0, 0, 64, 48, 2, 152);
     part(x, 'village', 64, 64, 16, 16, 92, 112);
     part(x, 'village', 96, 128, 16, 16, VW - 56, 14);
     for (const h of houses(hs)) part(x, 'village', h.sx, h.sy, h.w, h.h, h.x, h.y);
@@ -86,11 +89,30 @@ function cropSprite(p, now) {
   if (k < .7) return {name: 'sprout'};
   return {name: {herb:'herb', honey:'flower', berry:'bush'}[p.crop], half: true};
 }
-const pig = {x: 40, y: 110, tx: 40, ty: 110, t: 0};
+const bar1 = (x, bx, by, k) => { x.fillStyle = '#1b1424'; x.fillRect(bx, by, 12, 1); x.fillStyle = '#9cdc5a'; x.fillRect(bx, by, Math.round(12 * k), 1); };
+const pig = {x: 40, y: 104, tx: 40, ty: 104, t: 0};
 const hits = {village: [], map: []};
 function drawVillage(x, S, now, f) {
   x.drawImage(bakeVillage(S), 0, 0);
   const L = fieldLayout(S.plots.length), hv = [];
+  // 採集ポイント（回復すると復活。回復中は残り時間のバー）
+  const idx = {rock: 0, tree: 0, forage: 0};
+  (S.nodes || []).forEach((n, i) => {
+    const [nx, ny] = NODE_POS[n.type][idx[n.type]++] || [0, 0];
+    const g = Game.NODES[n.type].regen * 1000, k = Math.min(1, (now - n.at) / g), ready = k >= 1;
+    if (n.type === 'tree') {
+      if (ready) part(x, 'village', 64, 96, 32, 32, nx, ny - 14 + (f % 30 === 0 ? -1 : 0));
+      else part(x, 'village', 96, 128, 16, 16, nx + 8, ny + 2);
+      hv.push({x: nx, y: ny - 14, w: 32, h: 32, act: 'node', i});
+      if (!ready) bar1(x, nx + 8, ny + 19, k);
+    } else {
+      const name = n.type === 'rock' ? (ready ? 'rock' + S.up.mine : 'rubble') : (ready ? 'forage' : 'tuft');
+      spr(x, name, nx, ny);
+      hv.push({x: nx, y: ny, w: 16, h: 16, act: 'node', i});
+      if (!ready) bar1(x, nx + 2, ny + 15, k);
+    }
+    if (ready && !S.up.gather && f % 40 < 6) { x.globalAlpha = .8; spr(x, 'spark', nx + (n.type === 'tree' ? 8 : 0), ny - (n.type === 'tree' ? 12 : 2)); x.globalAlpha = 1; }
+  });
   S.plots.forEach((p, i) => {
     const {x: px, y: py} = L.plots[i];
     hv.push({x: px, y: py, w: T, h: T, act: 'plot', i});
@@ -99,11 +121,11 @@ function drawVillage(x, S, now, f) {
     if (c.half) { x.save(); x.beginPath(); x.rect(px, py + 5, T, 11); x.clip(); spr(x, c.name, px, py + 3); x.restore(); }
     else spr(x, c.name, px, py - (c.ready ? (f % 8 < 4 ? 1 : 0) : 0));
     if (c.ready && !S.up.auto) { x.globalAlpha = (f % 6) / 6; spr(x, 'spark', px, py - 2); x.globalAlpha = 1; }
-    if (!c.ready) { const k = Math.min(1, (now - p.at) / Game.growMs(p.crop)); x.fillStyle = '#1b1424'; x.fillRect(px + 2, py + 15, 12, 1); x.fillStyle = '#9cdc5a'; x.fillRect(px + 2, py + 15, Math.round(12 * k), 1); }
+    if (!c.ready) bar1(x, px + 2, py + 15, Math.min(1, (now - p.at) / Game.growMs(p.crop)));
   });
   // ぶた（村のペット）
   pig.t++;
-  if (Math.hypot(pig.tx - pig.x, pig.ty - pig.y) < 1) { if (pig.t % 60 === 0) { pig.tx = 8 + Math.random() * 70; pig.ty = 96 + Math.random() * 30; } }
+  if (Math.hypot(pig.tx - pig.x, pig.ty - pig.y) < 1) { if (pig.t % 60 === 0) { pig.tx = 8 + Math.random() * 80; pig.ty = 96 + Math.random() * 24; } }
   else { const d = Math.hypot(pig.tx - pig.x, pig.ty - pig.y); pig.x += (pig.tx - pig.x) / d * .5; pig.y += (pig.ty - pig.y) / d * .5; }
   x.save();
   const px0 = Math.round(pig.x), py0 = Math.round(pig.y), right = pig.tx > pig.x + .5;
@@ -226,7 +248,8 @@ function drawMap(x, S, now, f) {
     if (ph.name === 'go') { const j = Math.min(P.length - 1, Math.floor(ph.k * (P.length - 1))); pos = P[j]; dir = dirOf(P[Math.max(0, j - 1)], P[Math.min(P.length - 1, j + 1)]); }
     else if (ph.name === 'back') { const j = Math.max(0, Math.floor((1 - ph.k) * (P.length - 1))); pos = P[j]; dir = dirOf(P[Math.min(P.length - 1, j + 1)], P[Math.max(0, j - 1)]); }
     else { pos = {x: R.x - 14 + (slot - 1) * 8 - (slot > 2 ? 24 : 0), y: R.y + 2}; dir = 'right'; fr = f % 10 < 5 ? 4 : 0; }
-    drawChar(x, i, pos.x - 8, pos.y - 14 + (slot - 1) * 2, dir, fr);
+    const off = ph.name === 'hunt' ? 0 : (slot - 1) * 6;
+    drawChar(x, i, pos.x - 8 + off, pos.y - 14 + (slot - 1) * 2, dir, fr);
     if (ph.name === 'hunt' && f % 10 < 5) { x.fillStyle = '#ffffff'; x.fillRect(R.x - 2, R.y - 4, 2, 2); x.fillRect(R.x + 3, R.y - 8, 1, 1); }
   });
   // 拠点に帰ってきた（報告待ち）
@@ -267,5 +290,12 @@ function loop(t) {
   if (document.hidden || t - last < 83) return;   // 約12fps
   last = t; frame++; draw();
 }
-window.Scenes = {mount, phase, REGIONS, get ready() { return isReady; }, invalidate: () => { baked = {}; }};
+function floaty(hit, text) {
+  const c = document.getElementById('village'); if (!c) return;
+  const r = c.getBoundingClientRect(), k = r.width / VW, d = document.createElement('div');
+  d.className = 'floaty'; d.textContent = text;
+  d.style.left = (r.left + window.scrollX + (hit.x + hit.w / 2) * k) + 'px'; d.style.top = (r.top + window.scrollY + hit.y * k) + 'px';
+  document.body.append(d); setTimeout(() => d.remove(), 1200);
+}
+window.Scenes = {mount, phase, REGIONS, floaty, get ready() { return isReady; }, invalidate: () => { baked = {}; }};
 })();
