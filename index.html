@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#1b2a22">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>まったり狩猟村</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +18,7 @@
 </header>
 <main id="view"></main>
 <nav id="tabs">
-  <button data-tab="village">🌾<span>村</span></button>
+  <button data-tab="village">🌾<span>村</span><b id="badgeV" hidden></b></button>
   <button data-tab="hunt">🗡️<span>狩猟</span><b id="badge" hidden></b></button>
   <button data-tab="forge">🔨<span>工房</span></button>
   <button data-tab="dex">📖<span>図鑑</span></button>

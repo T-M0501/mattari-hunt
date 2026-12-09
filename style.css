@@ -42,3 +42,10 @@ button.btn:active:not(:disabled){transform:scale(.97)}
 textarea{width:100%;height:90px;background:#14201a;color:var(--ink);border:1px solid #3b5646;border-radius:8px;font-size:11px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}.seg .btn.on{border-color:var(--acc);color:var(--acc)}
 .log div{padding:3px 0;border-bottom:1px solid #2a3d32;font-size:13px}
+.dim{opacity:.5}
+.big2{font-size:22px;font-weight:700;margin:4px 0}
+.new{background:var(--ng);color:#fff;border-radius:6px;padding:0 5px;font-size:11px;margin-left:4px}
+.souv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sv{background:var(--card);border:0;color:var(--ink);border-radius:10px;padding:8px 2px;font-size:24px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.sv small{font-size:10px;color:var(--sub)}
+.card.row .btn+.btn{margin-left:-2px}
